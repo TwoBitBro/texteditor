@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Your Knowledge, One Page at a Time. Turn textbooks, PDFs, images, and stories into an interactive 3D multilingual book with AI summaries, rap beats, and quizzes.">
+  <title>Textbook Helper AI — Your Knowledge, One Page at a Time</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("th-theme");
+        var theme = saved === "light" || saved === "dark" ? saved : "dark";
+        document.documentElement.setAttribute("data-theme", theme);
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Hind+Siliguri:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <!-- Ambient library lighting & floating golden dust -->
+  <div class="library-bg" aria-hidden="true">
+    <div class="lamp-glow lamp-left"></div>
+    <div class="lamp-glow lamp-right"></div>
+    <div class="lamp-glow lamp-center"></div>
+    <div class="shelf-vignette"></div>
+    <canvas id="dustCanvas" class="dust-canvas"></canvas>
+  </div>
+
+  <!-- Celebratory confetti layer -->
+  <canvas id="confettiCanvas" class="confetti-canvas" aria-hidden="true"></canvas>
+
+  <!-- Cinematic Book-Drop-Into-Water Opening Stage -->
+  <div id="bookDropStage" class="book-drop-stage" aria-hidden="true" hidden>
+    <div class="bds-backdrop"></div>
+    <div class="bds-spotlight"></div>
+
+    <!-- Shimmering water surface plane + 3 expanding ripples + splash droplets -->
+    <div class="bds-water-plane">
+      <div class="bds-water-shimmer"></div>
+      <div class="bds-ripple br-1"></div>
+      <div class="bds-ripple br-2"></div>
+      <div class="bds-ripple br-3"></div>
+      <div class="bds-splash-ring">
+        <span style="--dx: -140px; --dy: -92px;"></span>
+        <span style="--dx: -88px; --dy: -124px;"></span>
+        <span style="--dx: -24px; --dy: -140px;"></span>
+        <span style="--dx: 36px; --dy: -134px;"></span>
+        <span style="--dx: 100px; --dy: -112px;"></span>
+        <span style="--dx: 154px; --dy: -84px;"></span>
+        <span style="--dx: 144px; --dy: -54px;"></span>
+        <span style="--dx: -144px; --dy: -56px;"></span>
+        <span style="--dx: -74px; --dy: -96px;"></span>
+        <span style="--dx: 88px; --dy: -92px;"></span>
+      </div>
+    </div>
+
+    <div class="bds-camera" id="bdsCamera">
+      <div class="bds-shadow"></div>
+      <div class="bds-book" id="bdsBook">
+        <div class="bds-back-board"></div>
+        <div class="bds-paper-block"></div>
+        <div class="bds-right-spread">
+          <div class="bds-mock-lines">
+            <span class="bds-ml-title"></span>
+            <span></span><span></span><span></span><span></span><span></span>
+          </div>
+        </div>
+        <div class="bds-spine-center"></div>
+        <div class="bds-fan-leaf bfl-1"></div>
+        <div class="bds-fan-leaf bfl-2"></div>
+        <div class="bds-fan-leaf bfl-3"></div>
+        <div class="bds-front-cover">
+          <div class="bds-fc-outer">
+            <div class="cover-grain"></div>
+            <div class="cover-frame">
+              <span class="cover-corner tl"></span>
+              <span class="cover-corner tr"></span>
+              <span class="cover-corner bl"></span>
+              <span class="cover-corner br"></span>
+              <span class="cover-edition">EDITION 2026</span>
+              <span class="cover-crest">
+                <svg viewBox="0 0 48 48" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <circle cx="24" cy="24" r="19" stroke-dasharray="3 3" opacity="0.7"></circle>
+                  <path d="M10 18h10a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H10z" fill="currentColor" fill-opacity="0.14"></path>
+                  <path d="M38 18H28a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h11z" fill="currentColor" fill-opacity="0.14"></path>
+                  <path d="M24 8l1.6 4.2L30 13.8l-4.4 1.6L24 19.6l-1.6-4.2L18 13.8l4.4-1.6z" fill="currentColor"></path>
+                </svg>
+              </span>
+              <span class="cover-title">The Living<br>Textbook</span>
+              <span class="cover-divider"></span>
+              <span class="cover-sub">Opening your pages…</span>
+            </div>
+          </div>
+          <div class="bds-fc-inner">
+            <div class="bds-mock-lines bds-mock-left">
+              <span class="bds-ml-title"></span>
+              <span></span><span></span><span></span><span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <span class="bds-skip-hint">Opening your book… · Click anywhere to skip</span>
+  </div>
+
+  <!-- Sticky glass navigation -->
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="#library" class="brand" aria-label="Textbook Helper AI Home">
+        <span class="brand-emblem" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z"></path>
+            <path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z"></path>
+          </svg>
+        </span>
+        <span class="brand-name">Textbook <span>Helper</span><em>AI</em></span>
+      </a>
+
+      <nav class="header-nav" aria-label="Primary">
+        <a href="#library">Library</a>
+        <a href="#showcase">Showcase</a>
+        <a href="#bookWorkspace" id="navOpenBook">My Book</a>
+      </nav>
+
+      <div class="header-actions">
+        <div class="ai-badge" id="aiBadge" role="status" aria-live="polite">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="aiBadgeText">Checking AI…</span>
+        </div>
+
+        <button id="themeToggle" class="theme-btn" type="button" aria-label="Switch to daylight reading room" title="Toggle Evening Library / Daylight Reading Room">
+          <svg class="icon-sun" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- =========================================================
+         1. MAIN PAGE — THE DIGITAL LIBRARY (Hero + 3D Hardcover)
+         ========================================================= -->
+    <section id="library" class="library-hero">
+      <div class="hero-copy reveal">
+        <div class="hero-kicker">
+          <span class="kicker-gem" aria-hidden="true"></span>
+          <span>Interactive 3D Knowledge Library</span>
+        </div>
+
+        <h1 class="hero-title">
+          Your Knowledge,<br>
+          <span class="gold-text">One Page at a Time.</span>
+        </h1>
+
+        <p class="hero-subtitle">
+          Turn textbooks, stories and documents into knowledge you can understand.
+        </p>
+
+        <div class="hero-actions">
+          <button type="button" id="btnOpenBook" class="btn-gold">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z"></path>
+              <path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z"></path>
+            </svg>
+            <span>Open Your Book</span>
+          </button>
+
+          <button type="button" id="btnUploadDoc" class="btn-outline">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="17 8 12 3 7 8"></polyline>
+              <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+            <span>Upload a Document</span>
+          </button>
+
+          <button type="button" id="btnStartLearning" class="btn-ghost-link">
+            <span>Start Learning</span>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+              <polyline points="12 5 19 12 12 19"></polyline>
+            </svg>
+          </button>
+        </div>
+
+        <div class="hero-meta">
+          <span><strong>PDF, Images, DOCX &amp; Text</strong></span>
+          <span class="dot-sep" aria-hidden="true"></span>
+          <span><strong>English · বাংলা · हिन्दी · Hinglish</strong></span>
+          <span class="dot-sep" aria-hidden="true"></span>
+          <span><strong>AI Rap + Quiz</strong></span>
+        </div>
+      </div>
+
+      <!-- Centerpiece 3D Hardcover Book -->
+      <div class="hero-stage reveal" style="--delay: .12s">
+        <div class="hero-book-pedestal" aria-hidden="true"></div>
+        <div class="hero-book-shadow" id="heroBookShadow" aria-hidden="true"></div>
+
+        <div class="hero-book-scene" id="heroBookScene">
+          <button type="button" class="hero-book-3d" id="heroBook" aria-label="Open your interactive 3D textbook">
+            <!-- Back Cover -->
+            <span class="hb-face hb-back" aria-hidden="true"></span>
+            <!-- Thick Layered Paper Block -->
+            <span class="hb-face hb-pages-right" aria-hidden="true"></span>
+            <span class="hb-face hb-pages-top" aria-hidden="true"></span>
+            <span class="hb-face hb-pages-bottom" aria-hidden="true"></span>
+            <!-- Rounded Leather Spine -->
+            <span class="hb-face hb-spine" aria-hidden="true">
+              <span class="spine-rib"></span>
+              <span class="spine-title">TEXTBOOK HELPER AI</span>
+              <span class="spine-rib"></span>
+            </span>
+            <!-- Inside Peek Page (visible as cover swings open) -->
+            <span class="hb-face hb-inner-page" aria-hidden="true">
+              <span class="inner-page-rule"></span>
+              <span class="inner-page-quote">“Open your pages. Let AI turn every chapter into clarity.”</span>
+              <span class="inner-page-sig">— Chapter I</span>
+            </span>
+            <!-- Silk Bookmark Ribbon -->
+            <span class="hb-ribbon" aria-hidden="true"></span>
+            <!-- Front Hardcover (hinged on spine!) -->
+            <span class="hb-cover-hinge" aria-hidden="true">
+              <span class="hb-front">
+                <span class="cover-grain"></span>
+                <span class="cover-frame">
+                  <span class="cover-corner tl"></span>
+                  <span class="cover-corner tr"></span>
+                  <span class="cover-corner bl"></span>
+                  <span class="cover-corner br"></span>
+                  <span class="cover-edition">EDITION 2026</span>
+                  <span class="cover-crest">
+                    <svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.5">
+                      <circle cx="24" cy="24" r="19" stroke-dasharray="3 3" opacity="0.7"></circle>
+                      <path d="M10 18h10a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H10z" fill="currentColor" fill-opacity="0.12"></path>
+                      <path d="M38 18H28a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h11z" fill="currentColor" fill-opacity="0.12"></path>
+                      <path d="M24 8l1.6 4.2L30 13.8l-4.4 1.6L24 19.6l-1.6-4.2L18 13.8l4.4-1.6z" fill="currentColor"></path>
+                    </svg>
+                  </span>
+                  <span class="cover-title">The Living<br>Textbook</span>
+                  <span class="cover-divider"></span>
+                  <span class="cover-sub">Summaries · Translations<br>AI Rap · Memory Quiz</span>
+                  <span class="cover-hint">Click to open</span>
+                </span>
+                <span class="cover-sheen"></span>
+              </span>
+              <span class="hb-front-inside"></span>
+            </span>
+          </button>
+        </div>
+        <p class="stage-caption">Move your cursor to tilt · Click the cover to open</p>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         2. SIGNATURE 3D BOOK SHOWCASE — BOOK A (INPUT) → BOOK B (OUTPUT)
+         ========================================================= -->
+    <section id="showcase" class="showcase-section">
+      <div class="section-heading">
+        <span class="section-kicker">How The Magic Flows</span>
+        <h2>From Dense Manuscript to Clear Knowledge</h2>
+        <p>Watch raw textbook pages transform into a beautifully organised multilingual edition — live between two interactive 3D books.</p>
+      </div>
+
+      <div class="showcase-stage" id="bookShowcase">
+        <!-- Particle stream canvas connecting Book A -> Book B -->
+        <canvas id="showcaseCanvas" class="showcase-canvas" aria-hidden="true"></canvas>
+
+        <!-- BOOK A — INPUT (Textbook Manuscript) -->
+        <div class="sc-book-wrap sc-input-wrap">
+          <div class="sc-label">
+            <span class="sc-tag input-tag">BOOK A · INPUT</span>
+            <h3>Original Manuscript</h3>
+          </div>
+
+          <button type="button" class="sc-book sc-book-input is-open" id="showcaseBookA" aria-label="Inspect input manuscript book">
+            <span class="sc-back"></span>
+            <span class="sc-thickness"></span>
+            <span class="sc-spread">
+              <span class="sc-page sc-page-left">
+                <span class="sc-p-head">HISTORY · CH. 01</span>
+                <span class="sc-p-title">French Revolution</span>
+                <span class="sc-p-lines">
+                  <span>The Third Estate paid</span>
+                  <span>heavy taxes while clergy</span>
+                  <span>and nobility paid little.</span>
+                  <span>In 1789 bread prices</span>
+                  <span>soared across France…</span>
+                </span>
+                <span class="sc-p-foot">p. 14</span>
+              </span>
+              <span class="sc-page sc-page-right">
+                <span class="sc-p-head">DENSE EXCERPT</span>
+                <span class="sc-p-lines">
+                  <span>On 14 July 1789 a</span>
+                  <span>crowd stormed the</span>
+                  <span>Bastille fortress.</span>
+                  <span>Enlightenment ideas of</span>
+                  <span>liberty ended feudal</span>
+                  <span>privileges in Europe.</span>
+                </span>
+                <span class="sc-p-foot">p. 15</span>
+              </span>
+              <span class="sc-turning-leaf" aria-hidden="true"></span>
+            </span>
+            <span class="sc-spine"></span>
+          </button>
+        </div>
+
+        <!-- Stream Flow Center Indicator -->
+        <div class="sc-bridge" aria-hidden="true">
+          <div class="sc-bridge-orb">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z"></path>
+            </svg>
+          </div>
+          <span class="sc-bridge-label">Gemini AI Engine</span>
+        </div>
+
+        <!-- BOOK B — OUTPUT (Premium Knowledge Journal) -->
+        <div class="sc-book-wrap sc-output-wrap">
+          <div class="sc-label">
+            <span class="sc-tag output-tag">BOOK B · OUTPUT</span>
+            <h3>AI Knowledge Journal</h3>
+          </div>
+
+          <button type="button" class="sc-book sc-book-output is-open" id="showcaseBookB" aria-label="Cycle AI output journal languages">
+            <span class="sc-back"></span>
+            <span class="sc-thickness"></span>
+            <span class="sc-spread">
+              <span class="sc-page sc-page-left">
+                <span class="sc-p-head" id="scOutLangHead">ENGLISH EDITION</span>
+                <span class="sc-p-title" id="scOutTitle">Quick Summary</span>
+                <span class="sc-p-bullets" id="scOutBullets">
+                  <span>• Unfair taxes sparked revolt</span>
+                  <span>• Bastille fell, 14 July 1789</span>
+                  <span>• Feudal rule ended</span>
+                </span>
+                <span class="sc-p-foot" id="scOutFootL">AI Summary</span>
+              </span>
+              <span class="sc-page sc-page-right">
+                <span class="sc-p-head">MEMORY HOOK</span>
+                <span class="sc-p-rap" id="scOutRap">
+                  “Taxes climbed high, Third Estate cried,<br>
+                  Bastille fell low, old kings stepped aside!”
+                </span>
+                <span class="sc-p-mini-quiz" id="scOutQuiz">Quiz Ready · 3 MCQs</span>
+                <span class="sc-p-foot">p. 02</span>
+              </span>
+              <span class="sc-turning-leaf sc-out-leaf" aria-hidden="true"></span>
+            </span>
+            <span class="sc-spine"></span>
+          </button>
+
+          <div class="sc-lang-dots" role="tablist" aria-label="Preview showcase language">
+            <button type="button" class="sc-lang-btn active" role="tab" aria-selected="true" data-sc-lang="English">English</button>
+            <button type="button" class="sc-lang-btn" role="tab" aria-selected="false" data-sc-lang="Bengali">বাংলা</button>
+            <button type="button" class="sc-lang-btn" role="tab" aria-selected="false" data-sc-lang="Hindi">हिन्दी</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         3. INTERACTIVE 3D OPEN BOOK WORKSPACE
+         ========================================================= -->
+    <section id="bookWorkspace" class="workspace-section">
+      <div class="workspace-head">
+        <div class="workspace-title-group">
+          <span class="section-kicker">Interactive Reading Desk</span>
+          <h2 id="workspaceHeading">Your Living Book</h2>
+          <span class="sub-header sub-header-ws" id="workspaceSubHeading" hidden></span>
+        </div>
+
+        <div class="workspace-top-actions">
+          <span class="desk-flow-pill" id="deskFlowStatus">Upload → Transform → Read</span>
+          <button type="button" id="toggleCoverBtn" class="btn-outline btn-sm">
+            <span id="toggleCoverLabel">Open Book</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mobile single-page switcher (visible only on narrow screens) -->
+      <div class="mobile-page-switch" id="mobilePageSwitch" role="tablist" aria-label="Single page view">
+        <button type="button" class="mp-btn active" role="tab" aria-selected="true" data-side="left" id="mpLeftLabel">Left Page</button>
+        <button type="button" class="mp-btn" role="tab" aria-selected="false" data-side="right" id="mpRightLabel">Right Page</button>
+      </div>
+
+      <!-- BookScene: Holds the 3D HardcoverBook, Chapter Bookmarks (Left), Language Bookmarks (Right), and Processing Scene -->
+      <div class="book-scene" id="bookScene">
+        <!-- Processing particle burst canvas -->
+        <canvas id="processingCanvas" class="processing-canvas" aria-hidden="true"></canvas>
+
+        <!-- Dynamic ambient table shadow -->
+        <div class="desk-shadow" aria-hidden="true"></div>
+
+        <!-- HardcoverBook root (states: is-closed, is-open, is-processing) -->
+        <div class="hardcover-book is-open" id="hardcoverBook" data-active-spread="0" data-mobile-side="left">
+          <!-- Stacked Back Leather Boards -->
+          <div class="book-board book-board-left" aria-hidden="true"></div>
+          <div class="book-board book-board-right" aria-hidden="true"></div>
+          <div class="book-edge book-edge-left" aria-hidden="true"></div>
+          <div class="book-edge book-edge-right" aria-hidden="true"></div>
+          <div class="book-center-spine" aria-hidden="true"></div>
+
+          <!-- Chapter Bookmarks (left-edge protruding silk ribbon tabs) -->
+          <aside class="chapter-bookmarks" id="chapterBar" role="tablist" aria-label="Book chapters">
+            <button type="button" class="chapter-tab ch-ribbon active" role="tab" aria-selected="true" data-spread="0" title="Chapter I · Manuscript">
+              <span class="ch-num">I</span>
+              <span class="lr-label">Input</span>
+              <span class="ch-status" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="chapter-tab ch-ribbon" role="tab" aria-selected="false" data-spread="1" disabled title="Chapter II · Study Pages">
+              <span class="ch-num">II</span>
+              <span class="lr-label">Study</span>
+              <span class="ch-status" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="chapter-tab ch-ribbon" role="tab" aria-selected="false" data-spread="2" disabled title="Chapter III · AI Rap & Beat">
+              <span class="ch-num">III</span>
+              <span class="lr-label">AI Rap</span>
+              <span class="ch-status" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="chapter-tab ch-ribbon" role="tab" aria-selected="false" data-spread="3" disabled title="Chapter IV · Memory Quiz">
+              <span class="ch-num">IV</span>
+              <span class="lr-label">Quiz</span>
+              <span class="ch-status" aria-hidden="true"></span>
+            </button>
+          </aside>
+
+          <!-- LanguageBookmarks (right-edge protruding silk ribbon tabs) -->
+          <aside class="language-bookmarks" id="languageBookmarks" aria-label="Language editions">
+            <button type="button" class="lang-ribbon active" data-lang="English" aria-pressed="true" title="English edition">
+              <span class="lr-dot" aria-hidden="true"></span>
+              <span class="lr-label">English</span>
+            </button>
+            <button type="button" class="lang-ribbon" data-lang="Bengali" aria-pressed="false" title="Bengali edition">
+              <span class="lr-dot" aria-hidden="true"></span>
+              <span class="lr-label">বাংলা</span>
+            </button>
+            <button type="button" class="lang-ribbon" data-lang="Hindi" aria-pressed="false" title="Hindi edition">
+              <span class="lr-dot" aria-hidden="true"></span>
+              <span class="lr-label">हिन्दी</span>
+            </button>
+            <button type="button" class="lang-ribbon" data-lang="Hinglish" aria-pressed="false" title="Hinglish edition">
+              <span class="lr-dot" aria-hidden="true"></span>
+              <span class="lr-label">Hinglish</span>
+            </button>
+          </aside>
+
+          <!-- Open Book Spreads Container -->
+          <div class="book-spreads" id="bookSpreads">
+
+            <!-- ===================================================
+                 SPREAD 0 — BOOK INPUT PAGE (Manuscript & Upload)
+                 =================================================== -->
+            <div class="book-spread active" data-spread="0" id="spreadInput">
+              <!-- LEFT PAGE: Manuscript Upload -->
+              <article class="book-page page-left parchment-page" aria-label="Upload manuscript">
+                <header class="page-header">
+                  <span class="chapter-mark">CHAPTER I · MANUSCRIPT</span>
+                  <span class="page-folio">01</span>
+                </header>
+
+                <div class="page-body">
+                  <h3 class="page-heading">Place Your Document</h3>
+                  <p class="page-lead">Drop a textbook file onto this page, or pick a curated chapter to begin instantly.</p>
+
+                  <!-- Manuscript Dropzone styled like an illuminated book inset -->
+                  <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Upload PDF, image, Word document, or text file">
+                    <input type="file" id="fileInput" class="sr-only" accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.txt,.md,.csv">
+                    <div class="dz-ornament" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                        <polyline points="14 2 14 8 20 8"></polyline>
+                        <line x1="12" y1="18" x2="12" y2="12"></line>
+                        <polyline points="9 15 12 12 15 15"></polyline>
+                      </svg>
+                    </div>
+                    <p class="dz-title">Drag &amp; drop a manuscript here</p>
+                    <p class="dz-sub">or <span class="dz-browse">browse your device</span></p>
+                    <div class="dz-types">
+                      <span>PDF</span><span>PNG / JPG</span><span>DOCX</span><span>TXT</span>
+                    </div>
+                  </div>
+
+                  <!-- File preview + real upload progress -->
+                  <div class="file-card" id="fileCard" hidden>
+                    <div class="fc-row">
+                      <span class="fc-icon" id="fileIcon" aria-hidden="true">📄</span>
+                      <div class="fc-info">
+                        <strong id="fileName">document.pdf</strong>
+                        <span id="fileMeta">0 KB</span>
+                      </div>
+                      <button type="button" id="removeFileBtn" class="fc-remove" aria-label="Remove file" title="Remove file">✕</button>
+                    </div>
+                    <div class="fc-progress-track" aria-hidden="true">
+                      <div class="fc-progress-fill" id="uploadProgressFill"></div>
+                    </div>
+                    <p class="fc-status" id="uploadStatus">Ready</p>
+                  </div>
+
+                  <p id="uploadError" class="page-alert" role="alert" hidden></p>
+
+                  <!-- Curated sample chapters -->
+                  <div class="sample-shelf">
+                    <span class="shelf-label">Or open a sample chapter:</span>
+                    <div class="sample-btns">
+                      <button type="button" class="sample-stamp" data-sample="history">French Revolution</button>
+                      <button type="button" class="sample-stamp" data-sample="economics">Inflation</button>
+                      <button type="button" class="sample-stamp" data-sample="biology">Photosynthesis</button>
+                    </div>
+                  </div>
+                </div>
+
+                <footer class="page-footer">
+                  <span>PDF &amp; image OCR powered by Gemini</span>
+                  <span>p. 1</span>
+                </footer>
+              </article>
+
+              <!-- RIGHT PAGE: Write / Paste Text + Controls -->
+              <article class="book-page page-right parchment-page" aria-label="Enter textbook text">
+                <header class="page-header">
+                  <span class="chapter-mark">PASSAGE &amp; SETTINGS</span>
+                  <span class="page-folio">02</span>
+                </header>
+
+                <div class="page-body">
+                  <div class="editor-head">
+                    <label for="paragraph" class="page-heading-sm">Paste or write your passage</label>
+                    <button type="button" id="clearBtn" class="clear-ink" hidden>Clear</button>
+                  </div>
+
+                  <div class="manuscript-editor" id="editorWrap">
+                    <textarea id="paragraph" rows="7" maxlength="4000" placeholder="Paste a textbook paragraph, story, or notes here… (press Ctrl + Enter to transform)"></textarea>
+                    <div class="word-meter-track" aria-hidden="true">
+                      <div class="word-meter-fill" id="wordMeter"></div>
+                    </div>
+                  </div>
+
+                  <div class="editor-stats">
+                    <span id="count" class="stat-pill mono">0 words</span>
+                    <span id="wordGoal" class="stat-goal">25 min to transform</span>
+                    <span id="charCount" class="stat-char mono">0 / 4000</span>
+                  </div>
+
+                  <div class="book-field">
+                    <span class="bf-label" id="languageLabel">Edition Language</span>
+                    <div class="ink-pills" id="languageGroup" role="radiogroup" aria-labelledby="languageLabel">
+                      <button type="button" class="ink-pill active" role="radio" aria-checked="true" data-value="English">English</button>
+                      <button type="button" class="ink-pill" role="radio" aria-checked="false" data-value="Bengali">বাংলা</button>
+                      <button type="button" class="ink-pill" role="radio" aria-checked="false" data-value="Hindi">हिन्दी</button>
+                      <button type="button" class="ink-pill" role="radio" aria-checked="false" data-value="Hinglish">Hinglish</button>
+                    </div>
+                    <select id="language" class="sr-only" aria-hidden="true" tabindex="-1">
+                      <option selected>English</option>
+                      <option>Bengali</option>
+                      <option>Hindi</option>
+                      <option>Hinglish</option>
+                    </select>
+                  </div>
+
+                  <p class="page-hint" style="margin-top:-2px;">Topic &amp; subject are auto-detected from your passage or document.</p>
+
+                  <button id="go" class="btn-gold btn-transform" type="button">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z"></path>
+                    </svg>
+                    <span id="goLabel">Transform Book</span>
+                  </button>
+
+                  <p id="error" class="page-alert" role="alert" hidden></p>
+                </div>
+
+                <footer class="page-footer">
+                  <span>Tip: Press Ctrl + Enter</span>
+                  <span>p. 2</span>
+                </footer>
+              </article>
+            </div>
+
+            <!-- ===================================================
+                 SPREAD 1 — BOOK OUTPUT PAGE (Original + AI Summary)
+                 =================================================== -->
+            <div class="book-spread" data-spread="1" id="spreadStudy">
+              <!-- LEFT PAGE: Original Textbook Content & Key Concepts -->
+              <article class="book-page page-left parchment-page" aria-label="Original textbook content and key concepts">
+                <header class="page-header">
+                  <span class="chapter-mark" id="studyChapterMark">CHAPTER II · SOURCE</span>
+                  <span class="page-folio">03</span>
+                </header>
+
+                <div class="page-body scrollable-page">
+                  <div class="heading-stack">
+                    <h3 class="page-heading">Original Passage</h3>
+                    <span class="sub-header" id="subHeadPassage" hidden></span>
+                  </div>
+                  <div class="source-excerpt" id="sourceExcerpt">
+                    Your submitted textbook passage will appear here after transformation.
+                  </div>
+
+                  <div class="concepts-block">
+                    <div class="heading-stack">
+                      <h4 class="mini-heading">Key Concepts &amp; Terms</h4>
+                      <span class="sub-header sub-header-sm" id="subHeadConcepts" hidden></span>
+                    </div>
+                    <div class="concept-chips" id="conceptChips"></div>
+                  </div>
+                </div>
+
+                <footer class="page-footer">
+                  <span id="studySubjectFoot">Chapter: Auto-detected</span>
+                  <span>p. 3</span>
+                </footer>
+              </article>
+
+              <!-- RIGHT PAGE: AI-Generated Summary & Simplified Notes -->
+              <article class="book-page page-right parchment-page" aria-label="AI generated summary and key notes">
+                <header class="page-header">
+                  <span class="chapter-mark" id="editionBadge">ENGLISH EDITION</span>
+                  <div class="page-header-actions">
+                    <button class="page-copy" id="downloadBtn" type="button" title="Download study sheet (.txt)">
+                      <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                        <polyline points="7 10 12 15 17 10"></polyline>
+                        <line x1="12" y1="15" x2="12" y2="3"></line>
+                      </svg>
+                      <span>Download</span>
+                    </button>
+                    <button class="page-copy" data-copy="notes" type="button">
+                      <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                      </svg>
+                      <span>Copy</span>
+                    </button>
+                  </div>
+                </header>
+
+                <div class="page-body scrollable-page">
+                  <div class="summary-head">
+                    <div class="heading-stack">
+                      <h3 class="page-heading">Summary &amp; Key Points</h3>
+                      <span class="sub-header" id="subHeadSummary" hidden></span>
+                    </div>
+                    <span class="mastery-pill mono" id="notesProgress">0 / 3 read</span>
+                  </div>
+
+                  <p class="offline-note" id="offlineNotice" hidden>
+                    Offline demo mode active: output is extracted from your source text. Add a Gemini API key in <code>.env</code> for full AI summaries &amp; translations.
+                  </p>
+
+                  <p class="page-hint">Tap each note to mark it reviewed as you study.</p>
+                  <div class="notes-folio" id="notesBody"></div>
+
+                  <div class="folio-bar-track" aria-hidden="true">
+                    <div class="folio-bar-fill" id="notesBar"></div>
+                  </div>
+
+                  <div class="next-prompt">
+                    <span>Switch edition with the right-edge bookmarks, or turn the page for your AI Rap.</span>
+                  </div>
+                </div>
+
+                <footer class="page-footer">
+                  <span id="editionSourceFoot">Generated by Gemini AI</span>
+                  <span>p. 4</span>
+                </footer>
+              </article>
+            </div>
+
+            <!-- ===================================================
+                 SPREAD 2 — AI RAP STAGE & BEAT STUDIO (Preserved!)
+                 =================================================== -->
+            <div class="book-spread" data-spread="2" id="spreadRap">
+              <!-- LEFT PAGE: Illuminated Lyric Folio -->
+              <article class="book-page page-left rap-folio-page" id="rapCard" aria-label="AI generated rap lyrics">
+                <div class="rap-pulse-aura" aria-hidden="true"></div>
+                <header class="page-header page-header-dark">
+                  <span class="chapter-mark">
+                    <span class="beat-dot" id="beatDot" aria-hidden="true"></span>
+                    <span id="beatTagText">STUDIO READY</span>
+                  </span>
+                  <button class="page-copy page-copy-dark" data-copy="rap" type="button">
+                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                    </svg>
+                    <span>Copy</span>
+                  </button>
+                </header>
+
+                <div class="page-body scrollable-page">
+                  <div class="heading-stack">
+                    <h3 class="page-heading rap-heading">The Memory Rap</h3>
+                    <span class="sub-header sub-header-dark" id="subHeadRap" hidden></span>
+                  </div>
+                  <p class="rap-lead">Click any verse line to jump straight into karaoke playback.</p>
+                  <div class="rap-lyrics" id="rapBody"></div>
+                </div>
+
+                <footer class="page-footer page-footer-dark">
+                  <span>Spacebar toggles playback</span>
+                  <span>p. 5</span>
+                </footer>
+              </article>
+
+              <!-- RIGHT PAGE: Beat Deck & Reactive Equalizer -->
+              <article class="book-page page-right rap-studio-page" aria-label="Built-in beat and karaoke controls">
+                <header class="page-header page-header-dark">
+                  <span class="chapter-mark">CHAPTER III · SOUND STUDIO</span>
+                  <span class="page-folio">06</span>
+                </header>
+
+                <div class="page-body">
+                  <h3 class="page-heading rap-heading">Live Beat &amp; Karaoke</h3>
+                  <p class="rap-lead">Synthesized in your browser with Web Audio API — zero external MP3s needed.</p>
+
+                  <div class="visualizer" id="visualizer" aria-hidden="true"></div>
+
+                  <div class="studio-transport">
+                    <button type="button" id="playBtn" class="play-btn" aria-label="Play rap with beat" aria-pressed="false">
+                      <svg class="icon-play" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+                        <polygon points="6 3 20 12 6 21 6 3"></polygon>
+                      </svg>
+                      <svg class="icon-pause" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+                        <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+                        <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+                      </svg>
+                      <span id="playBtnLabel">Drop the Beat</span>
+                    </button>
+
+                    <button type="button" id="stopBtn" class="studio-icon-btn" aria-label="Stop playback" title="Stop" disabled>
+                      <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
+                        <rect x="6" y="6" width="12" height="12" rx="2"></rect>
+                      </svg>
+                    </button>
+
+                    <button type="button" id="voiceToggle" class="studio-toggle active" aria-pressed="true" title="Toggle voice narration">
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                        <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                      </svg>
+                      <span id="voiceToggleText">Voice On</span>
+                    </button>
+                  </div>
+
+                  <div class="studio-control-box">
+                    <span class="sc-ctrl-label">Beat Groove</span>
+                    <div class="beat-pills" role="radiogroup" aria-label="Beat style">
+                      <button type="button" class="beat-pill active" role="radio" aria-checked="true" data-beat="boombap">Boom-Bap</button>
+                      <button type="button" class="beat-pill" role="radio" aria-checked="false" data-beat="lofi">Lo-Fi</button>
+                      <button type="button" class="beat-pill" role="radio" aria-checked="false" data-beat="trap">Trap</button>
+                      <button type="button" class="beat-pill" role="radio" aria-checked="false" data-beat="off">Beat Off</button>
+                    </div>
+                  </div>
+
+                  <label class="studio-control-box bpm-box" for="bpmSlider">
+                    <span class="bpm-row">
+                      <span class="sc-ctrl-label">Tempo</span>
+                      <span class="mono bpm-val" id="bpmValue">92 BPM</span>
+                    </span>
+                    <input id="bpmSlider" type="range" min="72" max="122" step="2" value="92" aria-label="Beat tempo in BPM">
+                  </label>
+
+                  <div class="studio-mix-row">
+                    <label class="studio-control-box bpm-box" for="volSlider">
+                      <span class="bpm-row">
+                        <span class="sc-ctrl-label">Beat Volume</span>
+                        <span class="mono bpm-val" id="volValue">28%</span>
+                      </span>
+                      <input id="volSlider" type="range" min="0" max="100" step="2" value="28" aria-label="Background beat volume">
+                    </label>
+
+                    <label class="studio-control-box" for="voiceSelect">
+                      <span class="sc-ctrl-label">Voice (★ Natural)</span>
+                      <select id="voiceSelect" class="voice-select" aria-label="Choose narration voice">
+                        <option value="">Auto (Softest natural voice)</option>
+                      </select>
+                    </label>
+                  </div>
+                </div>
+
+                <footer class="page-footer page-footer-dark">
+                  <span>Turn the page for the Memory Quiz</span>
+                  <span>p. 6</span>
+                </footer>
+              </article>
+            </div>
+
+            <!-- ===================================================
+                 SPREAD 3 — MEMORY QUIZ FOLIO (Preserved!)
+                 =================================================== -->
+            <div class="book-spread" data-spread="3" id="spreadQuiz">
+              <!-- LEFT PAGE: Questions 1 & 2 -->
+              <article class="book-page page-left parchment-page" aria-label="Memory quiz questions 1 and 2">
+                <header class="page-header">
+                  <span class="chapter-mark">CHAPTER IV · QUIZ</span>
+                  <span id="progress" class="mastery-pill mono">0 / 3 answered</span>
+                </header>
+
+                <div class="page-body scrollable-page">
+                  <div class="heading-stack">
+                    <h3 class="page-heading">Memory Check</h3>
+                    <span class="sub-header" id="subHeadQuiz" hidden></span>
+                  </div>
+                  <div class="folio-bar-track quiz-track" aria-hidden="true">
+                    <div class="folio-bar-fill quiz-fill" id="quizBar"></div>
+                  </div>
+                  <div id="quizBodyLeft" class="quiz-column"></div>
+                </div>
+
+                <footer class="page-footer">
+                  <span>Select an answer stamp</span>
+                  <span>p. 7</span>
+                </footer>
+              </article>
+
+              <!-- RIGHT PAGE: Question 3 & Score Seal -->
+              <article class="book-page page-right parchment-page" aria-label="Memory quiz question 3 and final score">
+                <header class="page-header">
+                  <span class="chapter-mark">FINAL CHALLENGE</span>
+                  <span class="page-folio">08</span>
+                </header>
+
+                <div class="page-body scrollable-page">
+                  <div id="quizBodyRight" class="quiz-column"></div>
+                  <div id="score" class="score-seal" hidden></div>
+
+                  <div class="completion-card" id="completionHint">
+                    <span class="cc-icon" aria-hidden="true">✦</span>
+                    <p>Answer all three questions to reveal your chapter seal. Score <strong>3 / 3</strong> for a celebration!</p>
+                  </div>
+                </div>
+
+                <footer class="page-footer">
+                  <span>Knowledge locked in</span>
+                  <span>p. 8</span>
+                </footer>
+              </article>
+            </div>
+
+            <!-- Open-Book Continuous Full-Page Riffle Overlay (keeps the book WIDE OPEN during AI processing!) -->
+            <div class="open-riffle-overlay" id="openRiffleOverlay" aria-hidden="true">
+              <div class="or-glow-sweep"></div>
+              <div class="or-left-dim"></div>
+              <div class="or-right-dim"></div>
+              <div class="or-leaf or-l1"><span class="or-lines"></span></div>
+              <div class="or-leaf or-l2"><span class="or-lines"></span></div>
+              <div class="or-leaf or-l3"><span class="or-lines"></span></div>
+              <div class="or-leaf or-l4"><span class="or-lines"></span></div>
+              <div class="or-leaf or-l5"><span class="or-lines"></span></div>
+            </div>
+
+            <!-- Physical 3D Turning Page Leaf Overlay (with live cloned page faces + static opposite hold + cast shadow) -->
+            <div class="spread-hold-page" id="spreadHoldPage" aria-hidden="true"></div>
+            <div class="spread-cast-shadow" id="spreadCastShadow" aria-hidden="true"></div>
+            <div class="turning-leaf-overlay" id="turningLeaf" aria-hidden="true">
+              <div class="leaf-face leaf-front" id="leafFront">
+                <div class="leaf-clone-slot" id="leafFrontSlot"></div>
+                <div class="leaf-curl-shade"></div>
+              </div>
+              <div class="leaf-face leaf-back" id="leafBack">
+                <div class="leaf-clone-slot" id="leafBackSlot"></div>
+                <div class="leaf-curl-shade"></div>
+              </div>
+            </div>
+
+            <!-- Interactive Page Corner Curl Hotspots -->
+            <button type="button" class="page-corner corner-prev" id="cornerPrev" aria-label="Turn to previous page" title="Previous page" hidden>
+              <span class="curl-fold" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="page-corner corner-next" id="cornerNext" aria-label="Turn to next page" title="Next page" hidden>
+              <span class="curl-fold" aria-hidden="true"></span>
+            </button>
+          </div>
+
+          <!-- Delicate center silk ribbon tail peeking beneath the spine -->
+          <div class="book-spine-ribbon" aria-hidden="true"></div>
+
+          <!-- Closed Front Hardcover (only shown when user manually clicks Close Book) -->
+          <div class="closed-cover-layer" id="closedCoverLayer" aria-hidden="true">
+            <div class="cc-front">
+              <div class="cover-grain"></div>
+              <div class="cover-sweep"></div>
+              <div class="cover-frame">
+                <span class="cover-corner tl"></span>
+                <span class="cover-corner tr"></span>
+                <span class="cover-corner bl"></span>
+                <span class="cover-corner br"></span>
+                <span class="cover-edition" id="closedCoverTag">YOUR TEXTBOOK</span>
+                <span class="cover-crest">
+                  <svg viewBox="0 0 48 48" width="46" height="46" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <circle cx="24" cy="24" r="19" stroke-dasharray="3 3" opacity="0.7"></circle>
+                    <path d="M10 18h10a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H10z" fill="currentColor" fill-opacity="0.14"></path>
+                    <path d="M38 18H28a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h11z" fill="currentColor" fill-opacity="0.14"></path>
+                    <path d="M24 8l1.6 4.2L30 13.8l-4.4 1.6L24 19.6l-1.6-4.2L18 13.8l4.4-1.6z" fill="currentColor"></path>
+                  </svg>
+                </span>
+                <span class="cover-title" id="closedCoverTitle">The Living<br>Textbook</span>
+                <span class="cover-divider"></span>
+                <span class="cover-sub" id="closedCoverSub">Click to reopen your pages</span>
+              </div>
+            </div>
+            <!-- Rapidly flipping translucent parchment leaves shown during AI processing -->
+            <div class="riffle-stack" id="riffleStack" aria-hidden="true">
+              <span class="riffle-leaf rl-1"></span>
+              <span class="riffle-leaf rl-2"></span>
+              <span class="riffle-leaf rl-3"></span>
+              <span class="riffle-leaf rl-4"></span>
+              <span class="riffle-leaf rl-5"></span>
+            </div>
+          </div>
+
+          <!-- Real AI Processing Status Readout (positioned cleanly below the open book — never blocks pages) -->
+        </div>
+        <div class="processing-hud" id="processingHud" hidden role="status" aria-live="polite">
+          <div class="proc-spinner" aria-hidden="true"></div>
+          <div class="proc-text">
+            <strong id="processingStage">Reading document…</strong>
+            <span id="processingSub">Turning through pages while AI prepares your edition.</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- PageTurnController Bar -->
+      <div class="page-nav-bar" id="pageNavBar" aria-label="Page navigation">
+        <button type="button" id="prevPageBtn" class="pn-btn" disabled>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6"></polyline>
+          </svg>
+          <span>Previous</span>
+        </button>
+
+        <div class="pn-center">
+          <span class="pn-chapter" id="pnChapter">Chapter I · Manuscript Input</span>
+          <span class="pn-count mono" id="pnCount">Pages 1–2 of 8</span>
+        </div>
+
+        <button type="button" id="nextPageBtn" class="pn-btn" disabled>
+          <span>Next</span>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="9 18 15 12 9 6"></polyline>
+          </svg>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span>Built for the <strong>North Bengal AI Hackathon 2026</strong></span>
+    <span class="dot-sep" aria-hidden="true"></span>
+    <span>Keys remain securely on the Flask server</span>
+    <span class="dot-sep" aria-hidden="true"></span>
+    <a href="{{ url_for('privacy') }}" class="footer-link">Privacy Policy</a>
+  </footer>
+
+  <!-- Toast notification -->
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- Modular, zero-build JS architecture -->
+  <script src="{{ url_for('static', filename='js/particles.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/audio-engine.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/book-showcase.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/book-components.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</body>
+</html>
