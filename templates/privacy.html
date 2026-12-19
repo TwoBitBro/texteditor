@@ -87,8 +87,11 @@
       <section class="privacy-section">
         <h2>2. How Third-Party Services Are Used</h2>
         <ul>
-          <li><strong>Google Gemini API:</strong> When a <code>GEMINI_API_KEY</code> is configured on the server, your submitted text (for summaries, full translations, raps, and quizzes via <code>/api/generate</code>) and uploaded PDFs or images (for OCR extraction via <code>/api/extract</code>) are sent server-side to Google's Gemini API for processing. Your use is also subject to Google's AI terms and privacy policy.</li>
+          <li><strong>Google Gemini API:</strong> When a <code>GEMINI_API_KEY</code> is configured on the server, your submitted text (for summaries, full translations including Benglish, raps, dynamic quizzes via <code>/api/generate</code> and <code>/api/quiz</code>, and AI-generated exam-style practice questions via <code>/api/pyq</code>) and uploaded PDFs or images (for OCR extraction via <code>/api/extract</code>) are sent server-side to Google's Gemini API for processing. Your use is also subject to Google's AI terms and privacy policy.</li>
+          <li><strong>YouTube Data API v3 (Optional):</strong> Only if the server operator sets an optional <code>YOUTUBE_API_KEY</code>, educational topic keywords (never your full document or personal details) are sent via <code>/api/videos</code> to retrieve verified video recommendations. Otherwise, direct search links are generated for official platforms (Khan Academy, DIKSHA, SWAYAM, IIT-PAL, YouTube).</li>
           <li><strong>Google Text-to-Speech (<code>gTTS</code>):</strong> When you play the AI Rap using a Cloud Voice (Bangla, Hindi, or English), the short verse line is sent server-side via <code>/api/tts</code> to generate MP3 audio. The server keeps a small temporary in-memory cache of up to 32 recent audio clips to make replay faster; this cache is cleared whenever the server restarts.</li>
+          <li><strong>Automatic Language Detection:</strong> Runs locally in Python (zero external API call) using Unicode script analysis and Roman-script indicators.</li>
+          <li><strong>Official Exam Portal Links:</strong> Links to CBSE, CISCE, WBBSE, WBCHSE, NTA, and SATHEE open directly on those external official sites under their respective privacy policies.</li>
           <li><strong>Google Fonts:</strong> Font files are loaded from <code>fonts.googleapis.com</code> and <code>fonts.gstatic.com</code> to display English, Bengali, and Devanagari scripts clearly.</li>
         </ul>
       </section>
