@@ -214,9 +214,9 @@ LANG_RULES = {
         "Preserve scientific/technical terms, equations, formulas, names, and dates accurately."
     ),
     "Benglish": (
-        "Write everything in natural Benglish: everyday Bengali words written in the Roman alphabet, "
-        "naturally mixed with English school/scientific terminology the way Bengali students actually chat and study. "
-        "Do NOT use Bengali script (বাংলা). Do NOT just swap random English words with Bengali words — write natural, fluent sentences. "
+        "Write learner-facing content in natural Benglish: Bengali vocabulary and grammar written in the Roman alphabet, "
+        "naturally mixed with English school/scientific terms the way Bengali students actually chat and study. "
+        "Use Bengali sentence structure in Roman letters; do NOT write English sentences or merely add Bengali words to English grammar. This applies to the topic, headers, translated_text, concepts, rap, notes, and all quiz questions, options, and explanations. Keep only proper names and familiar technical terms in English when appropriate. If the source is already in Benglish, keep translated_text as written but still write all the other learner-facing content in Benglish. Do NOT use Bengali script (বাংলা). Example style — English note: 'Jimmy received a pardon after serving ten months.' -> Benglish note: 'Jimmy dosh mash jail-e thakar por pardon peyechilo.' "
         "Example style — English: 'Photosynthesis is the process by which plants make food using sunlight.' -> "
         "Benglish: 'Photosynthesis holo ekta process, jekhane plants sunlight use kore nijeder food toiri kore.' "
         "Preserve scientific/technical terms, equations, formulas, names, dates, and definitions accurately."
