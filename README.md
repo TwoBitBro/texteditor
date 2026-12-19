@@ -1,60 +1,43 @@
 # Textbook Helper AI
 
-An interactive **3D Digital Library & Living Book** web app built for the **North Bengal AI Hackathon 2026**.
+An interactive **3D Digital Library & AI Learning Platform** built for students (North Bengal AI Hackathon 2026).
 
-Upload a PDF, image, Word document (`.docx`), text file (`.txt`/`.md`), or paste a textbook passage — open the 3D book and let Gemini transform it into:
-- **Full raw-passage translation** in natural, everyday **English**, **বাংলা (Cholit Bangla)**, **हिन्दी (simple bolchal Hindi)**, and **Hinglish**
-- **Auto-detected chapter topic** & **AI-generated section headers** (shown in brackets below original headers)
-- **3 simplified key notes** with interactive read-tracking
-- **4-line AI Memory Rap** with a **built-in Web Audio beat synthesizer** (`Boom-Bap`, `Lo-Fi`, `Trap`, `Beat Off`), tempo & volume sliders, vocal ducking, and **real Bangla / Hindi / English Cloud Voices (`gTTS`)** + browser voices
-- **3-question interactive Memory Quiz** with instant explanations, audio chimes, score seal, and confetti celebration
-- **Downloadable `.txt` study sheet** & built-in **Privacy Policy** (`/privacy`)
+Upload a PDF, image, Word document (`.docx`), text file (`.txt`/`.md`/`.csv`), or paste a textbook passage to transform it into a complete multilingual study experience inside an interactive 3D book.
 
-## Stack
-- **Frontend:** Pure HTML / CSS 3D transforms / Canvas 2D particles / modular vanilla JS (zero build step)
-- **Backend:** Python Flask + Google Gemini API (`gemini-3.5-flash-lite` with automatic fallbacks) + `gTTS`
-- **Privacy:** API keys live strictly in `.env` on the server (never committed or sent to the browser)
+## Features
+- **Automatic Input Language Detection (`POST /api/detect-language`):** Instantly detects English, Bengali (`বাংলা`), Hindi (`हिन्दी`), Mixed-language documents, Roman-script **Benglish**, and **Hinglish** locally (zero API cost), asking for confirmation when confidence is low.
+- **5 Output Languages (Full Raw Passage + Summary + Rap + Quiz):** `English`, `বাংলা` (natural Cholit Bangla), `हिन्दी` (simple bolchal Hindi), `Hinglish`, and **`Benglish`** (natural Bengali in Roman script mixed with English school terms).
+- **Dynamic Smart-Limit Memory Quiz (`POST /api/quiz`):** Choose **`5` / `10` / `15` / `20` questions** (default `5`). Enforces real content-based ceilings based on word count, sentence structure, and distinct concepts — explaining clearly when a request exceeds capacity. Paginated cleanly inside the 3D book (`4` questions per spread).
+- **Learn Through Videos (`POST /api/videos`):** Extracts subject, chapter, and subtopics. Uses **YouTube Data API v3** when `YOUTUBE_API_KEY` is set; otherwise provides honest verified search links across **Khan Academy**, **DIKSHA**, **SWAYAM**, **IIT-PAL**, and **YouTube Education** (never invents video URLs).
+- **Previous Year Questions (`POST /api/pyq`):** Supports **CBSE, ICSE, WBBSE, WBCHSE, JEE, NEET** with academic level and year-window filters (`3 / 5 / 10 / all years`). Strictly separates **Category A (Official Board Archives / Verified PYQs)** from **Category B (Clearly-labeled AI-Generated Exam-Style Practice MCQs & Descriptive Questions)**.
+- **3D Interactive Book Experience:** Water-drop opening sequence, layered tucked silk bookmarks (Chapters left, Languages right), continuous open-book page riffle during AI processing, full-content cloned 3D page turns, light/dark adaptive covers, AI Rap + Web Audio beat studio + **real Bangla/Hindi/English Cloud Voice (`gTTS`)**, `.txt` download, and Privacy Policy (`/privacy`).
+
+## Environment Variables
+| Variable | Required | Description |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | Yes (for AI mode) | Server-side Google AI Studio API key. Never exposed to the browser. |
+| `GEMINI_MODEL` | Optional | Defaults to `gemini-3.5-flash-lite` (automatic fallback to `gemini-3.1-flash-lite` and `gemini-3.1-flash-lite-preview`). |
+| `YOUTUBE_API_KEY` | Optional | Enables live verified YouTube video cards in `/api/videos`. |
+
+*(Without `GEMINI_API_KEY`, the app still runs in offline demo mode for `.txt`/`.docx` extraction, word-based notes, dynamic quiz, and official links.)*
 
 ## Run Locally
-1. Install Python 3.10+ and open a terminal in this folder.
-2. Create and activate a virtual environment:
-   ```powershell
-   python -m venv venv
-   .\venv\Scripts\Activate.ps1
-   ```
-3. Install dependencies:
-   ```powershell
-   pip install -r requirements.txt
-   ```
-4. Copy `.env.example` to `.env` and add your Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey):
-   ```env
-   GEMINI_API_KEY=your_key_here
-   GEMINI_MODEL=gemini-3.5-flash-lite
-   ```
-5. Start the server and open `http://127.0.0.1:5000`:
-   ```powershell
-   python app.py
-   ```
+```powershell
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+copy .env.example .env   # then add GEMINI_API_KEY
+python app.py
+```
+Open `http://127.0.0.1:5000`.
 
-No API key? The app still runs in **offline demo mode** (word-based notes/quiz, `.txt`/`.docx` extraction works locally).
-
-## Deploy to Vercel
-1. Keep API keys out of Git regardless of repository visibility.
-2. In Vercel, import the GitHub repository and grant Vercel access to it. Keep the project root set to this folder; the Flask app is detected from `app.py` and dependencies from `requirements.txt`.
-3. In **Project Settings → Environment Variables**, add `GEMINI_API_KEY` for Production (and Preview if needed). Optionally add `GEMINI_MODEL`. Never put the key in source code or `vercel.json`.
-4. Deploy, then check `https://<your-deployment-domain>/api/health`. Confirm `ok` and `ai` are `true`; generate a sample translation/quiz and test file extraction and audio separately.
-
-`vercel.json` configures the Flask function and includes the templates/static assets. Vercel provides a deployment URL rather than a dedicated IP address; its edge IPs are shared and may change.
+## Deploy on Vercel
+Already configured via [vercel.json](vercel.json) (`app.py`, `maxDuration: 300`, `includeFiles: "{templates/**,static/**}"`).
+1. Push your repo to GitHub (never commit `.env`).
+2. Import the repo in Vercel and add `GEMINI_API_KEY` (and optionally `GEMINI_MODEL`, `YOUTUBE_API_KEY`) under **Project Settings → Environment Variables**.
+3. Deploy — Vercel serves Flask directly on `/`, `/privacy`, and `/api/*`.
 
 ## Tests
 ```powershell
 python test_app.py
 ```
-
-## Project Layout
-- `app.py` — Flask routes (`/`, `/privacy`, `/api/health`, `/api/extract`, `/api/generate`, `/api/tts`), Gemini fallback & error mapping, validation
-- `templates/index.html` — 3D Digital Library, dual-book Showcase, open 4-spread interactive book, water-drop opening stage
-- `templates/privacy.html` — Privacy Policy matching the dual Evening Library / Daylight Reading Room theme
-- `static/style.css` — Dual-theme CSS 3D book engine, layered silk bookmarks, full-page turn & open riffle animations
-- `static/js/` — Modular components: `particles.js`, `audio-engine.js`, `book-showcase.js`, `book-components.js`
-- `static/app.js` — App orchestrator, language edition cache, copy/download handlers, and API calls
