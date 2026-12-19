@@ -497,6 +497,7 @@ window.TextbookAudio = (() => {
       const prefs =
         lang === "Bengali" ? ["bn-BD", "bn-IN", "bn"] :
         lang === "Hindi" ? ["hi-IN", "hi"] :
+        lang === "Benglish" ? ["en-IN", "en-GB", "en"] :
         lang === "Hinglish" ? ["en-IN", "hi-IN", "en-GB", "en"] :
         ["en-IN", "en-GB", "en-US", "en"];
 

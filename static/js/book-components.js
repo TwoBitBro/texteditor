@@ -599,6 +599,7 @@ window.TextbookComponents = (() => {
     Bengali: "বাংলা সংস্করণ",
     Hindi: "हिन्दी संस्करण",
     Hinglish: "HINGLISH EDITION",
+    Benglish: "BENGLISH EDITION",
   };
   const HEADER_TRANSLATIONS = {
     Bengali: {
@@ -621,6 +622,13 @@ window.TextbookComponents = (() => {
       summary: "(Short Mein Main Points)",
       rap: "(Yaad Rakhne Wala Rap)",
       quiz: "(Chhota Sa Quiz)",
+    },
+    Benglish: {
+      passage: "(Sohoj Benglish-e Puro Paath)",
+      concepts: "(Dorkari Shobdogulo)",
+      summary: "(Ek Nojore Mool Kotha)",
+      rap: "(Mone Rakhar Rap)",
+      quiz: "(Chhotto Quiz)",
     },
   };
   const OPT_KEYS = ["A", "B", "C", "D"];
@@ -729,8 +737,8 @@ window.TextbookComponents = (() => {
       });
       rapBody.replaceChildren(frag);
 
-      // Spread 3: Memory Quiz split cleanly across Left (Q1-Q2) and Right (Q3 + Score Seal)
-      this.renderQuiz(data.quiz);
+      // Spread 3: Dynamic Paginated Memory Quiz (supports 2–20 questions cleanly!)
+      this.renderQuiz(data.quiz, data.quiz_meta || null);
     }
 
     renderNotes(notes) {
@@ -778,22 +786,102 @@ window.TextbookComponents = (() => {
       updateBar();
     }
 
-    renderQuiz(quiz) {
+    renderQuiz(quiz, quizMeta = null) {
+      this.quizData = Array.isArray(quiz) ? quiz : [];
+      this.quizMeta = quizMeta;
+      this.quizAnswers = new Map(); // qi -> selected option index
+      this.quizSet = 0;
       this.answered = 0;
       this.correct = 0;
+      this.perSet = 2; // ZERO scroll: 1 crisp question on Left Page + 1 on Right Page!
+
+      const noticeEl = document.getElementById("quizCapNotice");
+      if (noticeEl) {
+        if (quizMeta && quizMeta.capped) {
+          noticeEl.textContent = `Asked for ${quizMeta.requested}Q → showing ${quizMeta.actual}Q (max supported). ${quizMeta.reason}`;
+          noticeEl.hidden = false;
+        } else if (quizMeta && quizMeta.max_supported) {
+          noticeEl.textContent = `Showing all ${this.quizData.length} generated questions (max supported: ${quizMeta.max_supported}).`;
+          noticeEl.hidden = false;
+        } else {
+          noticeEl.hidden = true;
+        }
+      }
+
+      const prevBtn = document.getElementById("quizPrevSet");
+      const nextBtn = document.getElementById("quizNextSet");
+      const flipQuizSet = (delta) => {
+        const totalSets = Math.max(1, Math.ceil(this.quizData.length / this.perSet));
+        const target = this.quizSet + delta;
+        if (target < 0 || target >= totalSets) return;
+        const leaf = document.getElementById("turningLeaf");
+        if (leaf) {
+          leaf.classList.remove("anim-next", "anim-prev", "dir-prev");
+          const fSlot = document.getElementById("leafFrontSlot");
+          const bSlot = document.getElementById("leafBackSlot");
+          if (fSlot) fSlot.replaceChildren();
+          if (bSlot) bSlot.replaceChildren();
+          void leaf.offsetWidth;
+          leaf.classList.add(delta > 0 ? "anim-next" : "dir-prev");
+          if (delta < 0) leaf.classList.add("anim-prev");
+        }
+        setTimeout(() => {
+          this.quizSet = target;
+          this.drawQuizSet();
+        }, 220);
+      };
+
+      if (prevBtn && !prevBtn.dataset.bound) {
+        prevBtn.dataset.bound = "1";
+        prevBtn.addEventListener("click", () => flipQuizSet(-1));
+      }
+      if (nextBtn && !nextBtn.dataset.bound) {
+        nextBtn.dataset.bound = "1";
+        nextBtn.addEventListener("click", () => flipQuizSet(1));
+      }
+
+      this.drawQuizSet();
+    }
+
+    drawQuizSet() {
+      const quiz = this.quizData || [];
+      const total = quiz.length;
+      const totalSets = Math.max(1, Math.ceil(total / this.perSet));
+      const start = this.quizSet * this.perSet;
+      const end = Math.min(total, start + this.perSet);
+      const slice = quiz.slice(start, end);
+
       const leftCol = document.getElementById("quizBodyLeft");
       const rightCol = document.getElementById("quizBodyRight");
       const scoreEl = document.getElementById("score");
       const hintEl = document.getElementById("completionHint");
+      const hintTxt = document.getElementById("completionHintText");
+      const setLabel = document.getElementById("quizSetLabel");
+      const rightMark = document.getElementById("quizRightMark");
+      const prevBtn = document.getElementById("quizPrevSet");
+      const nextBtn = document.getElementById("quizNextSet");
 
       leftCol.replaceChildren();
       rightCol.replaceChildren();
-      scoreEl.hidden = true;
-      hintEl.hidden = false;
-      document.getElementById("progress").textContent = `0 / ${quiz.length} answered`;
-      document.getElementById("quizBar").style.width = "0%";
+      document.getElementById("progress").textContent = `${this.answered} / ${total} answered`;
+      document.getElementById("quizBar").style.width = `${total ? (this.answered / total) * 100 : 0}%`;
 
-      quiz.forEach((q, qi) => {
+      if (rightMark) {
+        rightMark.textContent = `QUIZ PAGE ${this.quizSet + 1} OF ${totalSets}`;
+      }
+      if (setLabel) {
+        setLabel.textContent = total > 0
+          ? `Q ${start + 1}${end > start + 1 ? `–${end}` : ""} of ${total} · p.${this.quizSet + 1}/${totalSets}`
+          : "No questions";
+      }
+      if (hintTxt) {
+        hintTxt.textContent = `Answer all ${total} question${total === 1 ? "" : "s"} to reveal your chapter seal. Score ${total} / ${total} for a celebration!`;
+      }
+      if (prevBtn) prevBtn.disabled = this.quizSet === 0;
+      if (nextBtn) nextBtn.disabled = this.quizSet >= totalSets - 1;
+
+      slice.forEach((q, localIdx) => {
+        const qi = start + localIdx;
         const box = document.createElement("div");
         box.className = "q";
         const h = document.createElement("h4");
@@ -803,6 +891,8 @@ window.TextbookComponents = (() => {
         const why = document.createElement("p");
         why.className = "why";
         why.hidden = true;
+
+        const chosen = this.quizAnswers.has(qi) ? this.quizAnswers.get(qi) : null;
 
         q.options.forEach((optText, oi) => {
           const b = document.createElement("button");
@@ -815,33 +905,54 @@ window.TextbookComponents = (() => {
           lbl.textContent = optText;
           b.append(k, lbl);
 
-          b.addEventListener("click", () => {
-            box.querySelectorAll(".opt").forEach((x) => { x.disabled = true; });
-            box.querySelectorAll(".opt")[q.answer].classList.add("correct");
-            const right = oi === q.answer;
-            if (right) this.correct++;
-            else b.classList.add("wrong");
+          if (chosen !== null) {
+            b.disabled = true;
+            if (oi === q.answer) b.classList.add("correct");
+            else if (oi === chosen) b.classList.add("wrong");
+          } else {
+            b.addEventListener("click", () => {
+              this.quizAnswers.set(qi, oi);
+              box.querySelectorAll(".opt").forEach((x) => { x.disabled = true; });
+              box.querySelectorAll(".opt")[q.answer].classList.add("correct");
+              const right = oi === q.answer;
+              if (right) this.correct++;
+              else b.classList.add("wrong");
 
-            this.onChime(right);
-            why.className = `why ${right ? "is-right" : "is-wrong"}`;
-            why.textContent = `${right ? "Correct! " : "Not quite — "}${q.explanation}`;
-            why.hidden = false;
+              this.onChime(right);
+              why.className = `why ${right ? "is-right" : "is-wrong"}`;
+              why.textContent = `${right ? "Correct! " : "Not quite — "}${q.explanation}`;
+              why.hidden = false;
 
-            this.answered++;
-            document.getElementById("progress").textContent = `${this.answered} / ${quiz.length} answered`;
-            document.getElementById("quizBar").style.width = `${(this.answered / quiz.length) * 100}%`;
+              this.answered++;
+              document.getElementById("progress").textContent = `${this.answered} / ${total} answered`;
+              document.getElementById("quizBar").style.width = `${(this.answered / total) * 100}%`;
 
-            if (this.answered === quiz.length) this.showScore(quiz);
-          });
+              if (this.answered === total) this.showScore(quiz);
+            });
+          }
           list.appendChild(b);
         });
 
+        if (chosen !== null) {
+          const wasRight = chosen === q.answer;
+          why.className = `why ${wasRight ? "is-right" : "is-wrong"}`;
+          why.textContent = `${wasRight ? "Correct! " : "Not quite — "}${q.explanation}`;
+          why.hidden = false;
+        }
+
         box.append(h, list, why);
-        (qi < 2 ? leftCol : rightCol).appendChild(box);
+        (localIdx === 0 ? leftCol : rightCol).appendChild(box);
       });
+
+      if (this.answered === total && total > 0) {
+        this.showScore(quiz, false);
+      } else {
+        scoreEl.hidden = true;
+        hintEl.hidden = slice.length >= 2;
+      }
     }
 
-    showScore(quiz) {
+    showScore(quiz, triggerCelebrate = true) {
       const total = quiz.length;
       const scoreEl = document.getElementById("score");
       const hintEl = document.getElementById("completionHint");
@@ -863,7 +974,7 @@ window.TextbookComponents = (() => {
       sub.className = "score-sub";
       sub.textContent =
         this.correct === total ? "You mastered every concept in this chapter." :
-        "Try again to claim a perfect 3 / 3 seal.";
+        `Try again to claim a perfect ${total} / ${total} seal.`;
 
       const retry = document.createElement("button");
       retry.type = "button";
@@ -871,7 +982,7 @@ window.TextbookComponents = (() => {
       retry.textContent = "Retry Quiz";
       retry.addEventListener("click", () => {
         this.onQuizComplete(false, false);
-        this.renderQuiz(quiz);
+        this.renderQuiz(quiz, this.quizMeta);
       });
 
       scoreEl.append(num, title, sub, retry);
@@ -879,7 +990,7 @@ window.TextbookComponents = (() => {
 
       const isPerfect = this.correct === total;
       this.onQuizComplete(true, isPerfect);
-      if (isPerfect) this.onPerfectScore();
+      if (isPerfect && triggerCelebrate) this.onPerfectScore();
     }
   }
 
