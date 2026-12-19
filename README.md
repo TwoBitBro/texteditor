@@ -39,8 +39,8 @@ Upload a PDF, image, Word document (`.docx`), text file (`.txt`/`.md`), or paste
 No API key? The app still runs in **offline demo mode** (word-based notes/quiz, `.txt`/`.docx` extraction works locally).
 
 ## Deploy to Vercel
-1. Make sure the GitHub repository is **private** before pushing code. This protects the source, but does not replace keeping API keys out of Git.
-2. In Vercel, import the private GitHub repository and grant Vercel access to it. Keep the project root set to this folder; the Flask app is detected from `app.py` and dependencies from `requirements.txt`.
+1. Keep API keys out of Git regardless of repository visibility.
+2. In Vercel, import the GitHub repository and grant Vercel access to it. Keep the project root set to this folder; the Flask app is detected from `app.py` and dependencies from `requirements.txt`.
 3. In **Project Settings → Environment Variables**, add `GEMINI_API_KEY` for Production (and Preview if needed). Optionally add `GEMINI_MODEL`. Never put the key in source code or `vercel.json`.
 4. Deploy, then check `https://<your-deployment-domain>/api/health`. Confirm `ok` and `ai` are `true`; generate a sample translation/quiz and test file extraction and audio separately.
 
