@@ -824,6 +824,10 @@ window.TextbookComponents = (() => {
         if (quizMeta && quizMeta.capped) {
           noticeEl.textContent = `Asked for ${quizMeta.requested}Q → showing ${quizMeta.actual}Q (max supported). ${quizMeta.reason}`;
           noticeEl.hidden = false;
+        } else if (quizMeta && quizMeta.auto) {
+          const chooser = quizMeta.recommended_by === "ai" ? "AI" : "Content analysis";
+          noticeEl.textContent = `${chooser} selected ${this.quizData.length} questions for this passage (maximum ${quizMeta.max_supported}).`;
+          noticeEl.hidden = false;
         } else if (quizMeta && quizMeta.max_supported) {
           noticeEl.textContent = `Showing all ${this.quizData.length} generated questions (max supported: ${quizMeta.max_supported}).`;
           noticeEl.hidden = false;

@@ -440,16 +440,18 @@ def calculate_quiz_capacity(text):
     concept_cap = max(2, unique_concepts // 4)
     sent_cap = max(2, len(sents) * 2) if sents else 2
     max_q = max(2, min(base_max, concept_cap, sent_cap, 20))
+    recommended_q = max_q if max_q <= 3 else max(3, min(max_q, round(max_q * 0.65)))
 
     reason = (
         f"Based on {words} words ({tier}), ~{unique_concepts} distinct terms, and {max(1, len(sents))} sentences, "
-        f"this material meaningfully supports up to {max_q} unique questions without inventing facts."
+        f"this material meaningfully supports up to {max_q} unique questions (recommended ~{recommended_q}) without inventing facts."
     )
     return {
         "words": words,
         "sentences": len(sents),
         "unique_concepts": unique_concepts,
         "max_questions": max_q,
+        "recommended_questions": recommended_q,
         "base_limit": base_max,
         "reason": reason,
     }
@@ -471,9 +473,11 @@ def compute_note_target(paragraph):
     return 10
 
 
-def make_response_schema(quiz_count, note_count=3):
+def make_response_schema(quiz_count, note_count=3, max_quiz_count=None):
     """Build Gemini JSON schema dynamically for any quiz question count (2–20) and note count (3–10)."""
     note_count = max(3, min(10, int(note_count or 3)))
+    q_min = max(2, int(quiz_count))
+    q_max = max(q_min, int(max_quiz_count)) if max_quiz_count is not None else q_min
     return {
         "type": "OBJECT",
         "properties": {
@@ -498,7 +502,7 @@ def make_response_schema(quiz_count, note_count=3):
             "rap": {"type": "ARRAY", "items": {"type": "STRING"}, "minItems": 4, "maxItems": 4},
             "notes": {"type": "ARRAY", "items": {"type": "STRING"}, "minItems": 3, "maxItems": max(3, note_count)},
             "quiz": {
-                "type": "ARRAY", "minItems": quiz_count, "maxItems": quiz_count,
+                "type": "ARRAY", "minItems": q_min, "maxItems": q_max,
                 "items": {
                     "type": "OBJECT",
                     "properties": {
@@ -518,12 +522,14 @@ def make_response_schema(quiz_count, note_count=3):
     }
 
 
-def make_quiz_only_schema(quiz_count):
+def make_quiz_only_schema(quiz_count, max_quiz_count=None):
+    q_min = max(2, int(quiz_count))
+    q_max = max(q_min, int(max_quiz_count)) if max_quiz_count is not None else q_min
     return {
         "type": "OBJECT",
         "properties": {
             "quiz": {
-                "type": "ARRAY", "minItems": quiz_count, "maxItems": quiz_count,
+                "type": "ARRAY", "minItems": q_min, "maxItems": q_max,
                 "items": {
                     "type": "OBJECT",
                     "properties": {
@@ -544,8 +550,13 @@ def make_quiz_only_schema(quiz_count):
 RESPONSE_SCHEMA = make_response_schema(3)
 
 
-def build_prompt(paragraph, subject, language, quiz_count=3, note_count=3):
+def build_prompt(paragraph, subject, language, quiz_count=3, note_count=3, quiz_auto=False, quiz_max=None, quiz_recommended=None):
     note_count = max(3, min(10, int(note_count or 3)))
+    quiz_instruction = (
+        f'6. "quiz": Analyze the depth, distinct testable concepts, and facts in the paragraph and choose the IDEAL number of UNIQUE multiple-choice questions between {quiz_count} and {quiz_max} (around {quiz_recommended or quiz_count} if the concepts warrant it; never pad with trivial or duplicate questions).'
+        if quiz_auto and quiz_max
+        else f'6. "quiz": EXACTLY {quiz_count} UNIQUE multiple-choice questions testing different concepts from the paragraph.'
+    )
     role = (
         "a friendly elder-sibling-style Class 11-12 teacher who automatically identifies the subject of any textbook passage and explains it clearly in everyday language"
         if not subject or subject == "Auto"
@@ -572,7 +583,7 @@ Produce:
 3. "concepts": 4 to 8 short key concepts or important terms from the paragraph, written in the target language.
 4. "rap": EXACTLY 4 short, catchy, rhyming lines that help remember the key concept.
 5. "notes": EXACTLY {note_count} clear bullet points covering the most important facts, events, or concepts across the ENTIRE document from beginning to end (include cause and effect when present). One easy, meaningful sentence each.
-6. "quiz": EXACTLY {quiz_count} UNIQUE multiple-choice questions testing different concepts from the paragraph.
+{quiz_instruction}
    - Do NOT invent facts outside the paragraph. Avoid duplicates.
    - Each has "question", "options" (EXACTLY 4 different options), "answer" (index 0-3 of the correct option),
      and "explanation" (one short, simple sentence). Spread the correct answers across different positions.
@@ -1103,6 +1114,10 @@ def extract_file():
 
 def _resolve_quiz_count(requested_raw, text):
     cap = calculate_quiz_capacity(text)
+    if requested_raw is None or requested_raw == 0 or (
+        isinstance(requested_raw, str) and requested_raw.strip().lower() in ("", "0", "auto", "recommended")
+    ):
+        return "auto", cap["recommended_questions"], False, cap, True
     try:
         requested = int(requested_raw) if requested_raw not in (None, "") else 5
     except (TypeError, ValueError):
@@ -1110,7 +1125,7 @@ def _resolve_quiz_count(requested_raw, text):
     requested = max(1, min(20, requested))
     actual = min(requested, cap["max_questions"])
     capped = requested > cap["max_questions"]
-    return requested, actual, capped, cap
+    return requested, actual, capped, cap, False
 
 
 @app.route("/api/generate", methods=["POST"])
@@ -1129,9 +1144,12 @@ def generate():
         return jsonify({"error": f"Paragraph is too long. Keep it under {MAX_CHARS} characters."}), 400
 
     detection = detect_language(paragraph)
-    requested_q, actual_q, capped, cap = _resolve_quiz_count(payload.get("quiz_count"), paragraph)
+    requested_q, actual_q, capped, cap, is_auto = _resolve_quiz_count(payload.get("quiz_count"), paragraph)
     quiz_meta = {
         "requested": requested_q,
+        "auto": is_auto,
+        "recommended": cap["recommended_questions"],
+        "recommended_by": "ai" if is_auto and API_KEY else "content",
         "max_supported": cap["max_questions"],
         "actual": actual_q,
         "capped": capped,
@@ -1153,31 +1171,53 @@ def generate():
             return jsonify({"error": "Could not read that text. Paste a normal textbook paragraph."}), 422
         result["source"] = "offline"
         result["detected_language"] = detection
+        if is_auto:
+            quiz_meta["recommended"] = len(result["quiz"])
         result["quiz_meta"] = quiz_meta
         result["note_count_target"] = note_target
         return jsonify(result)
 
     note_target = compute_note_target(paragraph)
-    cache_key = (_text_hash(paragraph), subject, language, actual_q, note_target)
+    cache_key = (_text_hash(paragraph), subject, language, "auto" if is_auto else actual_q, note_target)
     use_cache = (call_gemini is _REAL_CALL_GEMINI)
     cached = _cache_get(_ANALYSIS_CACHE, cache_key) if use_cache else None
     if cached:
         resp_copy = dict(cached)
-        resp_copy["quiz_meta"] = quiz_meta
+        cached_meta = dict(quiz_meta)
+        cached_meta["actual"] = len(resp_copy.get("quiz") or []) or actual_q
+        if is_auto:
+            cached_meta["recommended"] = cached_meta["actual"]
+            cached_meta["recommended_by"] = "ai"
+        resp_copy["quiz_meta"] = cached_meta
         resp_copy["cached"] = True
         return jsonify(resp_copy)
 
-    prompt = build_prompt(paragraph, subject, language, quiz_count=actual_q, note_count=note_target)
-    schema = make_response_schema(actual_q, note_count=note_target)
+    if is_auto:
+        q_min = min(3, cap["max_questions"])
+        q_max = cap["max_questions"]
+        prompt = build_prompt(
+            paragraph, subject, language,
+            quiz_count=q_min, note_count=note_target,
+            quiz_auto=True, quiz_max=q_max, quiz_recommended=cap["recommended_questions"],
+        )
+        schema = make_response_schema(q_min, note_count=note_target, max_quiz_count=q_max)
+        cap_limit = q_max
+    else:
+        prompt = build_prompt(paragraph, subject, language, quiz_count=actual_q, note_count=note_target)
+        schema = make_response_schema(actual_q, note_count=note_target)
+        cap_limit = actual_q
     last_error = None
     for _ in range(2):  # one retry if the AI breaks the format
         try:
             raw_ai = _call_gemini_compat(prompt, schema=schema)
             result = validate(raw_ai, expected_quiz=None)
             # Trim safely if model returned more than requested, keep meta truthful
-            if len(result["quiz"]) > actual_q:
-                result["quiz"] = result["quiz"][:actual_q]
+            if len(result["quiz"]) > cap_limit:
+                result["quiz"] = result["quiz"][:cap_limit]
             quiz_meta["actual"] = len(result["quiz"])
+            if is_auto:
+                quiz_meta["recommended"] = quiz_meta["actual"]
+                quiz_meta["recommended_by"] = "ai"
             result["source"] = "gemini"
             result["detected_language"] = detection
             result["quiz_meta"] = quiz_meta
@@ -1198,7 +1238,7 @@ def generate():
 
 @app.route("/api/quiz", methods=["POST"])
 def generate_quiz_only():
-    """Regenerate ONLY the quiz with a new count (5/10/15/20) respecting content capacity."""
+    """Regenerate the quiz with an AI-recommended or manually selected count."""
     payload = request.get_json(silent=True) or {}
     paragraph = str(payload.get("paragraph", "")).strip()
     language = payload.get("language", "English")
@@ -1209,9 +1249,12 @@ def generate_quiz_only():
     if len(paragraph) > MAX_CHARS:
         return jsonify({"error": f"Keep the passage under {MAX_CHARS} characters."}), 400
 
-    requested_q, actual_q, capped, cap = _resolve_quiz_count(payload.get("quiz_count"), paragraph)
+    requested_q, actual_q, capped, cap, is_auto = _resolve_quiz_count(payload.get("quiz_count"), paragraph)
     quiz_meta = {
         "requested": requested_q,
+        "auto": is_auto,
+        "recommended": cap["recommended_questions"],
+        "recommended_by": "ai" if is_auto and API_KEY else "content",
         "max_supported": cap["max_questions"],
         "actual": actual_q,
         "capped": capped,
@@ -1221,14 +1264,31 @@ def generate_quiz_only():
     if not API_KEY:
         quiz = validate_quiz_items(offline_generate(paragraph, quiz_count=actual_q)["quiz"])
         quiz_meta["actual"] = len(quiz)
+        if is_auto:
+            quiz_meta["recommended"] = len(quiz)
         return jsonify({"quiz": quiz, "quiz_meta": quiz_meta, "source": "offline"})
+
+    if is_auto:
+        q_min = min(3, cap["max_questions"])
+        q_max = cap["max_questions"]
+        q_instruction = (
+            f"Analyze the depth and distinct testable concepts of the passage and choose the IDEAL number of UNIQUE "
+            f"multiple-choice questions between {q_min} and {q_max} (around {cap['recommended_questions']} if warranted; "
+            f"never pad with trivial or duplicate questions)."
+        )
+        schema = make_quiz_only_schema(q_min, max_quiz_count=q_max)
+        cap_limit = q_max
+    else:
+        q_instruction = f"Generate EXACTLY {actual_q} UNIQUE multiple-choice questions covering different parts and concepts of the passage."
+        schema = make_quiz_only_schema(actual_q)
+        cap_limit = actual_q
 
     prompt = f"""You are a friendly Indian school teacher creating a fair, concept-diverse MCQ quiz.
 Use ONLY facts stated in the textbook passage below. NEVER invent facts. Avoid duplicate questions.
 
 {LANG_RULES[language]}
 
-Generate EXACTLY {actual_q} UNIQUE multiple-choice questions covering different parts and concepts of the passage.
+{q_instruction}
 Each item needs:
 - "question": clear question in the target language
 - "options": EXACTLY 4 distinct choices
@@ -1240,13 +1300,15 @@ Spread the correct answers across indexes 0, 1, 2, and 3.
 {paragraph}
 === PARAGRAPH END ==="""
 
-    schema = make_quiz_only_schema(actual_q)
     for _ in range(2):
         try:
             raw_ai = call_gemini(prompt, schema=schema, temperature=0.6)
             quiz = validate_quiz_items(raw_ai.get("quiz"))
-            quiz = quiz[:actual_q]
+            quiz = quiz[:cap_limit]
             quiz_meta["actual"] = len(quiz)
+            if is_auto:
+                quiz_meta["recommended"] = len(quiz)
+                quiz_meta["recommended_by"] = "ai"
             return jsonify({"quiz": quiz, "quiz_meta": quiz_meta, "source": "gemini"})
         except requests.HTTPError as e:
             msg, status = _friendly_gemini_error(e, context="quiz")
@@ -2000,9 +2062,150 @@ def _fetch_verified_topic_image(topic_query, chapter="", subject="", excerpt="")
         return None
 
 
+def _sanitize_svg(raw_svg):
+    """Strip any unsafe tags/attributes from an AI-generated SVG and guarantee valid root attributes."""
+    s = str(raw_svg or "").strip()
+    m = re.search(r"<svg\b[\s\S]*</svg>", s, re.IGNORECASE)
+    if not m:
+        return ""
+    svg = m.group(0)
+    # Remove scripts, foreignObject, event handlers, javascript: URLs, and external <image> tags
+    svg = re.sub(r"<\s*(script|foreignObject|iframe|object|embed)\b[\s\S]*?<\s*/\s*\1\s*>", "", svg, flags=re.IGNORECASE)
+    svg = re.sub(r"\s+on[a-z]+\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", "", svg, flags=re.IGNORECASE)
+    svg = re.sub(r"javascript\s*:", "", svg, flags=re.IGNORECASE)
+    svg = re.sub(r"<\s*image\b[^>]*>", "", svg, flags=re.IGNORECASE)
+    if "xmlns=" not in svg[:180]:
+        svg = svg.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"', 1)
+    if "viewBox=" not in svg[:180]:
+        svg = svg.replace("<svg", '<svg viewBox="0 0 640 360"', 1)
+    return svg
+
+
+def _svg_to_data_uri(svg_markup):
+    return "data:image/svg+xml;charset=utf-8," + urllib.parse.quote(svg_markup, safe="")
+
+
+def _fallback_diagram_svg(title, topics):
+    """Deterministic clean concept-diagram SVG when Gemini is unavailable."""
+    safe_title = html_lib.escape(str(title or "Chapter Visual")[:44])
+    items = [html_lib.escape(str(t)[:26]) for t in (topics or [])[:4]] or ["Core Idea", "Mechanism", "Key Outcome"]
+    boxes = []
+    xs = [60, 235, 410, 235]
+    ys = [125, 125, 125, 245]
+    for i, label in enumerate(items):
+        x, y = xs[i], ys[i]
+        fill = "#1A1A2E" if i == 0 else "#FFFFFF"
+        fg = "#F7FFF7" if i == 0 else "#1A1A2E"
+        stroke = "#FF6B68" if i == 0 else "#249F98"
+        boxes.append(
+            f'<rect x="{x}" y="{y}" width="170" height="58" rx="10" fill="{fill}" stroke="{stroke}" stroke-width="2.5"/>'
+            f'<text x="{x+85}" y="{y+34}" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="600" fill="{fg}">{label}</text>'
+        )
+    arrows = [
+        '<line x1="230" y1="154" x2="235" y2="154" stroke="#249F98" stroke-width="2.5"/>',
+        '<line x1="405" y1="154" x2="410" y2="154" stroke="#249F98" stroke-width="2.5"/>',
+    ]
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 340">'
+        '<rect width="640" height="340" rx="14" fill="#F4ECE0"/>'
+        '<rect x="14" y="14" width="612" height="312" rx="10" fill="none" stroke="#C9B282" stroke-width="1.5"/>'
+        f'<text x="320" y="54" text-anchor="middle" font-family="Georgia,serif" font-size="22" font-weight="700" fill="#1A1A2E">{safe_title}</text>'
+        '<text x="320" y="78" text-anchor="middle" font-family="monospace" font-size="11" fill="#50556A">CHAPTER CONCEPT DIAGRAM</text>'
+        + "".join(arrows) + "".join(boxes) + "</svg>"
+    )
+
+
+def _generate_ai_educational_svg(topic, chapter, subject, excerpt):
+    """Use Gemini to draw a custom labeled textbook SVG diagram tailored to the exact passage."""
+    ck = f"aisvg|{str(topic).lower()[:40]}|{str(chapter).lower()[:40]}"
+    cached = _cache_get(_IMAGE_CACHE, ck)
+    if cached is not None:
+        return cached or None
+
+    if not API_KEY:
+        svg = _fallback_diagram_svg(chapter or topic, [topic])
+        item = {
+            "topic": topic,
+            "title": chapter or topic,
+            "description": "Concept diagram generated from your uploaded chapter",
+            "image_url": _svg_to_data_uri(svg),
+            "full_url": _svg_to_data_uri(svg),
+            "source_url": "",
+            "attribution": "Generated locally from chapter topics",
+            "alt": f"Educational diagram for {chapter or topic}",
+            "verified": True,
+            "ai_generated": True,
+        }
+        return item
+
+    schema = {
+        "type": "OBJECT",
+        "properties": {
+            "title": {"type": "STRING"},
+            "caption": {"type": "STRING"},
+            "svg": {"type": "STRING"},
+        },
+        "required": ["title", "caption", "svg"],
+    }
+    prompt = f"""You are a textbook scientific/editorial illustrator creating a clean, labeled educational SVG diagram.
+Chapter: {chapter or topic}
+Subject: {subject or 'General Studies'}
+Target concept: {topic}
+Passage excerpt:
+\"\"\"{excerpt[:550]}\"\"\"
+
+Generate a crisp, accurate, visually rich SVG illustration (`viewBox="0 0 640 360"`) that visually explains "{topic}" from this chapter (e.g., for physics/astronomy draw labeled elliptical orbits, sun at focus, velocity vectors, or force arrows; for biology draw labeled cell/organ/process stages; for history/literature draw an illustrated scene/timeline/character relationship map; for coding/math draw labeled memory/structure diagrams).
+Rules for the SVG:
+- Warm parchment background `<rect width="640" height="360" rx="14" fill="#F6EBD2"/>` with a clean border.
+- Use high-contrast colors: Midnight Navy `#1A1A2E`, Teal `#249F98`, Coral `#FF6B68`, Warm Brown `#5A4228`.
+- Include clear, readable `<text>` labels (font-size 12-18) that do not overlap each other or clip outside `0..640 x 0..360`.
+- Pure vector SVG only (`<rect>`, `<circle>`, `<ellipse>`, `<path>`, `<line>`, `<polygon>`, `<text>`, `<g>`). NO `<script>`, NO `<image>`, NO `<foreignObject>`.
+Return JSON with "title" (3-6 words), "caption" (1 short sentence), and "svg"."""
+
+    try:
+        res = _call_gemini_compat(prompt, schema=schema)
+        raw_svg = (res or {}).get("svg", "") if isinstance(res, dict) else ""
+        clean_svg = _sanitize_svg(raw_svg)
+        if not clean_svg:
+            clean_svg = _fallback_diagram_svg(chapter or topic, [topic])
+        uri = _svg_to_data_uri(clean_svg)
+        title = str((res or {}).get("title", "")).strip() or (chapter or topic)
+        caption = str((res or {}).get("caption", "")).strip() or f"AI-illustrated visual for {topic}"
+        item = {
+            "topic": topic,
+            "title": title,
+            "description": caption,
+            "image_url": uri,
+            "full_url": uri,
+            "source_url": "",
+            "attribution": "AI-generated educational illustration (Gemini)",
+            "alt": f"AI-generated educational diagram: {title}",
+            "verified": True,
+            "ai_generated": True,
+        }
+        _cache_set(_IMAGE_CACHE, ck, item, _IMAGE_CACHE_MAX)
+        return item
+    except Exception as e:
+        app.logger.warning("AI SVG generation failed for %r: %s", topic, e)
+        svg = _fallback_diagram_svg(chapter or topic, [topic])
+        uri = _svg_to_data_uri(svg)
+        return {
+            "topic": topic,
+            "title": chapter or topic,
+            "description": f"Concept diagram for {topic}",
+            "image_url": uri,
+            "full_url": uri,
+            "source_url": "",
+            "attribution": "Generated concept diagram",
+            "alt": f"Concept diagram for {topic}",
+            "verified": True,
+            "ai_generated": True,
+        }
+
+
 @app.route("/api/images", methods=["POST"])
 def lookup_topic_images():
-    """Return real, strictly context-verified topic-mapped educational images."""
+    """Return real topic-mapped educational images, falling back to AI-generated chapter diagrams when online search finds none."""
     payload = request.get_json(silent=True) or {}
     raw_topics = payload.get("topics") or []
     subject = str(payload.get("subject", "")).strip()[:60]
@@ -2019,6 +2222,8 @@ def lookup_topic_images():
         if len(clean_topics) >= 4:
             break
 
+    if not clean_topics and chapter:
+        clean_topics = [chapter]
     if not clean_topics:
         return jsonify({"images": [], "notice": "No topics provided for diagram lookup."})
 
@@ -2030,16 +2235,289 @@ def lookup_topic_images():
             seen_titles.add(item["title"].lower())
             images.append(item)
 
+    # If online search found fewer than 2 relevant images, generate custom AI SVG diagrams from chapter context!
+    used_ai_gen = False
+    if len(images) < 2:
+        for t in clean_topics:
+            if len(images) >= 2:
+                break
+            # Skip topics that already got a verified online image
+            if any(im.get("topic", "").lower() == t.lower() for im in images):
+                continue
+            gen_item = _generate_ai_educational_svg(t, chapter=chapter, subject=subject, excerpt=excerpt)
+            if gen_item and gen_item["title"].lower() not in seen_titles:
+                seen_titles.add(gen_item["title"].lower())
+                images.append(gen_item)
+                used_ai_gen = True
+
     return jsonify({
         "images": images,
-        "provider": "Wikipedia / Wikimedia Commons REST API (relevance-verified)",
-        "ai_generation_available": False,
+        "provider": "Gemini AI Educational Illustrator + Wikimedia Commons" if used_ai_gen else "Wikipedia / Wikimedia Commons REST API (relevance-verified)",
+        "ai_generation_available": bool(API_KEY),
         "notice": (
-            f"Matched {len(images)} verified educational visual(s) directly to your chapter topics."
-            if images
-            else "No strictly relevant open-license diagram matched this chapter. Unrelated images were filtered out."
+            f"Generated custom educational illustration for \"{chapter or clean_topics[0]}\"."
+            if used_ai_gen
+            else f"Matched {len(images)} verified educational visual(s) directly to your chapter topics."
         ),
     })
+
+
+# ---------- Direct-Play Animated Explanation & Concept Graph Studio (/api/animate) ----------
+_ANIMATE_CACHE = collections.OrderedDict()
+_ANIMATE_CACHE_MAX = 32
+
+
+def _offline_animate_spec(paragraph, topic, subtopics, language):
+    sents = [s.strip() for s in re.split(r"(?<=[.!?।])\s+", paragraph) if len(s.split()) >= 4]
+    raw_nodes = [topic] if topic else []
+    if isinstance(subtopics, list):
+        raw_nodes.extend(str(item).strip() for item in subtopics[:4] if str(item).strip())
+    if len(raw_nodes) < 4:
+        raw_nodes.extend(sentence for sentence in sents if sentence not in raw_nodes)
+    if not raw_nodes:
+        raw_nodes = ["Core concept"]
+    nodes = [{"id": f"n{i}", "label": str(lbl)[:26], "role": "core" if i == 0 else "step"} for i, lbl in enumerate(raw_nodes[:5])]
+    related_labels = {
+        "Bengali": "সম্পর্কিত",
+        "Hindi": "संबंधित",
+        "English": "related",
+        "Hinglish": "related",
+        "Benglish": "related",
+    }
+    edges = [
+        {"from": nodes[0]["id"], "to": node["id"], "label": related_labels.get(language, "related")}
+        for node in nodes[1:]
+    ]
+    points = [
+        {"label": node["label"][:14], "value": 50, "note": sents[i][:70] if i < len(sents) else node["label"]}
+        for i, node in enumerate(nodes)
+    ]
+    idea_titles = {
+        "Bengali": "মূল ধারণা",
+        "Hindi": "मुख्य विचार",
+        "English": "Key ideas",
+        "Hinglish": "Main ideas",
+        "Benglish": "Main dharona",
+    }
+    scenes = [
+        {
+            "step": i + 1,
+            "heading": node["label"],
+            "narration": sents[i] if i < len(sents) else node["label"],
+            "highlight_node": node["id"],
+            "highlight_point": i,
+            "callout": node["label"],
+        }
+        for i, node in enumerate(nodes[:4])
+    ]
+    return {
+        "title": f"{topic or 'Chapter'} — Visual Walkthrough",
+        "language": language,
+        "concept_graph": {"nodes": nodes, "edges": edges},
+        "chart": {
+            "type": "concept",
+            "title": idea_titles.get(language, "Key ideas"),
+            "x_label": "",
+            "y_label": "",
+            "points": points,
+        },
+        "scenes": scenes,
+        "source": "offline",
+    }
+
+
+@app.route("/api/animate", methods=["POST"])
+def build_animation_spec():
+    """Generate a structured, direct-play animated explanation (concept graph + animated chart + timed scenes)."""
+    payload = request.get_json(silent=True) or {}
+    paragraph = str(payload.get("paragraph", "")).strip()[:MAX_CHARS]
+    subject = str(payload.get("subject", "General Studies")).strip()[:60]
+    topic = str(payload.get("topic", "")).strip()[:80]
+    subtopics = payload.get("subtopics") or []
+    language = str(payload.get("language", "English")).strip()
+    if language not in LANGUAGES:
+        language = "English"
+    if len(paragraph) < 30:
+        return jsonify({"error": "Upload or paste a chapter first to generate an animated explanation."}), 400
+
+    subtopics = subtopics if isinstance(subtopics, list) else []
+    subtopics = [str(item).strip()[:80] for item in subtopics[:6] if str(item).strip()]
+    cache_material = json.dumps(
+        [paragraph[:3000], subject, topic, subtopics, language],
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+    ck = f"anim|{hashlib.sha256(cache_material.encode('utf-8')).hexdigest()[:16]}"
+    cached = _cache_get(_ANIMATE_CACHE, ck)
+    if cached is not None:
+        return jsonify(cached)
+
+    if not API_KEY:
+        return jsonify(_offline_animate_spec(paragraph, topic, subtopics, language))
+
+    schema = {
+        "type": "OBJECT",
+        "properties": {
+            "title": {"type": "STRING"},
+            "nodes": {
+                "type": "ARRAY", "minItems": 4, "maxItems": 6,
+                "items": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "id": {"type": "STRING"},
+                        "label": {"type": "STRING"},
+                        "role": {"type": "STRING"},
+                    },
+                    "required": ["id", "label", "role"],
+                },
+            },
+            "edges": {
+                "type": "ARRAY", "minItems": 3, "maxItems": 6,
+                "items": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "from": {"type": "STRING"},
+                        "to": {"type": "STRING"},
+                        "label": {"type": "STRING"},
+                    },
+                    "required": ["from", "to", "label"],
+                },
+            },
+            "chart_type": {"type": "STRING", "enum": ["concept", "timeline", "cycle", "curve", "bar"]},
+            "chart_title": {"type": "STRING"},
+            "x_label": {"type": "STRING"},
+            "y_label": {"type": "STRING"},
+            "points": {
+                "type": "ARRAY", "minItems": 4, "maxItems": 6,
+                "items": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "label": {"type": "STRING"},
+                        "value": {"type": "NUMBER"},
+                        "note": {"type": "STRING"},
+                    },
+                    "required": ["label", "value", "note"],
+                },
+            },
+            "scenes": {
+                "type": "ARRAY", "minItems": 4, "maxItems": 5,
+                "items": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "step": {"type": "INTEGER"},
+                        "heading": {"type": "STRING"},
+                        "narration": {"type": "STRING"},
+                        "highlight_node": {"type": "STRING"},
+                        "highlight_point": {"type": "INTEGER"},
+                        "callout": {"type": "STRING"},
+                    },
+                    "required": ["step", "heading", "narration", "highlight_node", "highlight_point", "callout"],
+                },
+            },
+        },
+        "required": ["title", "nodes", "edges", "chart_type", "chart_title", "x_label", "y_label", "points", "scenes"],
+    }
+    prompt = f"""You are creating a visual animated explainer video script for a school student.
+{LANG_RULES[language]}
+Subject: {subject} | Chapter: {topic}
+Subtopics: {", ".join(subtopics) or "Identify only what is explicit in the passage."}
+
+Create a structured 4-to-5-scene animated explanation strictly grounded in the passage below:
+1. "title": Engaging 3-6 word explainer title in {language}.
+2. "nodes": 4 to 6 short concept nodes (id: "n0".."n5", label: max 24 chars, role: "core" or "step") in {language}.
+3. "edges": 3 to 6 source-supported connections linking node IDs. Use neutral relationships unless the passage explicitly states cause and effect.
+4. "chart_type": Pick "curve" or "bar" ONLY when the passage provides measured numeric values; use "cycle" only for a genuine recurring cycle, "timeline" only for events or steps in a stated order, and "concept" for definitions or relationships without data.
+5. "chart_title", "x_label", "y_label": Short labels in {language}. For "concept", use the localized equivalent of "Key ideas" and leave both axis labels empty.
+6. "points": 4 to 6 source-grounded visual points ("label": max 14 chars, "value": 15..95, "note": short explanation). For "concept", set every value to 50 because the renderer ignores it. Never invent measurements or imply an unprovided trend. For numeric charts, normalize only values in the passage and include the exact value and units in each point's note.
+7. "scenes": 4 to 5 ordered teaching steps ("step": 1..5, "heading": 2-5 words, "narration": 1-2 clear spoken sentences in {language}, "highlight_node": valid node id from "nodes", "highlight_point": 0-based index into "points", "callout": a source-grounded formula, date, or takeaway <= 48 chars).
+
+Visual rules: Use only abstract educational diagrams, labeled shapes, arrows, symbols, and graphs. Never depict or request real people, faces, portraits, photographs, or realistic human figures. Every label, relationship, narration, and chart must explain the supplied passage; do not add fictional examples or unsupported facts.
+
+Passage:
+\"\"\"{paragraph[:4500]}\"\"\""""
+
+    try:
+        raw = _call_gemini_compat(prompt, schema=schema)
+        if not isinstance(raw, dict) or not raw.get("nodes") or not raw.get("scenes"):
+            raise ValueError("Invalid animation payload")
+        ctype = str(raw.get("chart_type", "concept")).lower().strip()
+        if ctype not in ("concept", "curve", "bar", "cycle", "timeline"):
+            ctype = "concept"
+        has_measured_values = bool(re.search(
+            r"\d+(?:\.\d+)?\s*(?:%|percent(?:age)?|km/?h|m/?s|kilomet(?:er|re)s?|meters?|metres?|cm|mm|kg|grams?|seconds?|secs?|minutes?|hours?|°[cf])(?=\s|[,.;:)]|$)",
+            paragraph,
+            re.IGNORECASE,
+        ))
+        if ctype in ("curve", "bar") and not has_measured_values:
+            ctype = "concept"
+        nodes = [
+            {"id": str(n.get("id", f"n{i}")), "label": str(n.get("label", ""))[:28], "role": str(n.get("role", "step"))}
+            for i, n in enumerate(raw.get("nodes", [])[:6])
+        ]
+        node_ids = {n["id"] for n in nodes}
+        edges = [
+            {"from": str(e.get("from", "")), "to": str(e.get("to", "")), "label": str(e.get("label", ""))[:20]}
+            for e in raw.get("edges", [])[:6]
+            if str(e.get("from", "")) in node_ids and str(e.get("to", "")) in node_ids
+        ]
+        points = [
+            {
+                "label": str(p.get("label", ""))[:16],
+                "value": max(10, min(100, float(p.get("value", 50)))),
+                "note": str(p.get("note", ""))[:90],
+            }
+            for p in raw.get("points", [])[:6]
+        ]
+        if ctype not in ("curve", "bar"):
+            for point in points:
+                point["value"] = 50
+        chart_title = str(raw.get("chart_title", ""))[:60]
+        x_label = str(raw.get("x_label", ""))[:24]
+        y_label = str(raw.get("y_label", ""))[:24]
+        if ctype == "concept":
+            chart_title = {
+                "Bengali": "মূল ধারণা",
+                "Hindi": "मुख्य विचार",
+                "English": "Key ideas",
+                "Hinglish": "Main ideas",
+                "Benglish": "Main dharona",
+            }.get(language, "Key ideas")
+            x_label = ""
+            y_label = ""
+        scenes = []
+        for idx, sc in enumerate(raw.get("scenes", [])[:5]):
+            hn = str(sc.get("highlight_node", ""))
+            if hn not in node_ids and nodes:
+                hn = nodes[idx % len(nodes)]["id"]
+            hp = int(sc.get("highlight_point", idx)) if str(sc.get("highlight_point", "")).lstrip("-").isdigit() else idx
+            hp = max(0, min(max(0, len(points) - 1), hp))
+            scenes.append({
+                "step": idx + 1,
+                "heading": str(sc.get("heading", ""))[:60],
+                "narration": str(sc.get("narration", ""))[:260],
+                "highlight_node": hn,
+                "highlight_point": hp,
+                "callout": str(sc.get("callout", ""))[:56],
+            })
+        data = {
+            "title": str(raw.get("title", topic or "Visual Explanation"))[:80],
+            "language": language,
+            "concept_graph": {"nodes": nodes, "edges": edges},
+            "chart": {
+                "type": ctype,
+                "title": chart_title,
+                "x_label": x_label,
+                "y_label": y_label,
+                "points": points,
+            },
+            "scenes": scenes,
+            "source": "gemini",
+        }
+        _cache_set(_ANIMATE_CACHE, ck, data, _ANIMATE_CACHE_MAX)
+        return jsonify(data)
+    except Exception as e:
+        app.logger.warning("Animation spec generation failed: %s", e)
+        return jsonify(_offline_animate_spec(paragraph, topic, subtopics, language))
 
 
 # ---------- PDF Vocabulary Translation Glossary (NO childish filler words!) ----------

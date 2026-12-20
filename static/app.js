@@ -35,7 +35,7 @@
   let sourceDoc = null;          // { text, filename, baseTopic, subjectDetected, chapterDetected, subtopics }
   let lastUploadedFilename = "";
   let activeLanguage = "English";
-  let selectedQuizCount = 5;
+  let selectedQuizCount = "auto";
   let detectedInputLang = null;
   let detectTimer = null;
   let editionsCache = new Map(); // language -> API result object
@@ -73,6 +73,7 @@
     try { localStorage.setItem("th-theme", next); } catch (_) {}
     syncThemeAria();
     if (threeLib) threeLib.syncTheme();
+    if (animPlayer && animPlayer.spec) animPlayer.draw();
     showToast(next === "dark" ? "Midnight Navy mode" : "Soft White mode");
   });
 
@@ -98,6 +99,22 @@
   // ---------- 4. Initialize Showcase (Book A Input -> Book B Output) ----------
   if (window.BookShowcase) {
     new window.BookShowcase.ShowcaseController();
+  }
+
+  // ---------- 4b. Initialize Direct-Play Animated Explanation Player ----------
+  let animPlayer = null;
+  if (window.AnimatedExplainer && $("animCanvas")) {
+    animPlayer = new window.AnimatedExplainer.ExplainerPlayer({
+      canvasEl: $("animCanvas"),
+      playBtn: $("animPlayBtn"),
+      playLabel: $("animPlayLabel"),
+      restartBtn: $("animRestartBtn"),
+      voiceBtn: $("animVoiceBtn"),
+      sceneBar: $("animSceneBar"),
+      subtitleEl: $("animSubtitle"),
+      calloutEl: $("animCallout"),
+      modeBtns: Array.from(document.querySelectorAll("[data-anim-mode]")),
+    });
   }
 
   // ---------- 5. Initialize Reusable 3D Book Components ----------
@@ -752,20 +769,22 @@
   });
 
   function syncQuizCountUI(count) {
-    selectedQuizCount = Number(count) || 5;
+    selectedQuizCount = count === "auto" ? "auto" : (Number(count) || 5);
     document.querySelectorAll("#quizCountGroup .ink-pill").forEach((b) => {
-      const active = Number(b.dataset.qcount) === selectedQuizCount;
+      const active = b.dataset.qcount === String(selectedQuizCount);
       b.classList.toggle("active", active);
       b.setAttribute("aria-checked", String(active));
     });
     document.querySelectorAll("#quizSpreadCountGroup .qt-pill").forEach((b) => {
-      b.classList.toggle("active", Number(b.dataset.qcount) === selectedQuizCount);
+      b.classList.toggle("active", b.dataset.qcount === String(selectedQuizCount));
     });
+    const hint = $("quizCapHint");
+    if (hint) hint.textContent = selectedQuizCount === "auto" ? "AI picks an ideal amount" : "Manual question count";
   }
 
   document.querySelectorAll("#quizCountGroup .ink-pill, #quizSpreadCountGroup .qt-pill").forEach((btn) => {
     btn.addEventListener("click", () => {
-      syncQuizCountUI(Number(btn.dataset.qcount));
+      syncQuizCountUI(btn.dataset.qcount);
     });
   });
 
@@ -1188,10 +1207,16 @@
     }
   }
 
+  function isSafeInlineImageUrl(url) {
+    const s = String(url || "");
+    if (s.startsWith("data:image/svg+xml;charset=utf-8,")) return true;
+    return isSafeHttpUrl(s);
+  }
+
   function renderInlineVisuals(images, language) {
     const box = $("inlineVisuals");
     if (!box) return;
-    const valid = Array.isArray(images) ? images.filter((im) => im && isSafeHttpUrl(im.image_url)) : [];
+    const valid = Array.isArray(images) ? images.filter((im) => im && isSafeInlineImageUrl(im.image_url)) : [];
     if (!valid.length) {
       box.hidden = true;
       box.replaceChildren();
@@ -1616,6 +1641,7 @@
       // Pre-warm Translation word bank in the background for the selected language
       ensureGlossaryLoaded(activeLanguage);
       $("learningResources").hidden = false;
+      loadAnimatedExplanation();
       loadRecommendedVideos();
       // Mirror the generated quiz onto the plain full-width sheet below (completely separate from the 3D Quiz Book!)
       renderPlainQuiz(data.quiz || [], data.quiz_meta || null);
@@ -1678,6 +1704,41 @@
       }
     });
   }
+
+  // ---------- 7b2. Direct-Play Animated Concept & Process Graph (/api/animate) ----------
+  async function loadAnimatedExplanation() {
+    if (!sourceDoc || !animPlayer) return;
+    const notice = $("animStatusNotice");
+    if (notice) {
+      notice.hidden = false;
+      notice.textContent = "Generating animated concept graph & visual walkthrough…";
+    }
+    try {
+      const res = await fetch("/api/animate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          paragraph: sourceDoc.text,
+          subject: sourceDoc.subjectDetected || "General Studies",
+          topic: sourceDoc.chapterDetected || sourceDoc.baseTopic || "",
+          subtopics: sourceDoc.subtopics || [],
+          language: activeLanguage,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not generate animated explanation.");
+      animPlayer.load(data);
+      if (notice) notice.hidden = true;
+    } catch (e) {
+      if (notice) {
+        notice.hidden = false;
+        notice.textContent = e.message || "Could not load animated walkthrough.";
+      }
+    }
+  }
+
+  const regenAnimBtn = $("regenAnimBtn");
+  if (regenAnimBtn) regenAnimBtn.addEventListener("click", loadAnimatedExplanation);
 
   // ---------- 7c. Learn Through Videos ----------
   async function loadRecommendedVideos() {
@@ -2077,6 +2138,7 @@
       renderInlineVisuals(sourceDoc.images, lang);
       pageTurn.goTo(Math.max(1, pageTurn.current === 0 ? 1 : pageTurn.current), { silent: true });
       ensureGlossaryLoaded(lang);
+      loadAnimatedExplanation();
       renderPlainQuiz(data.quiz || [], data.quiz_meta || null);
       rapPlayer.updateUI();
       languageBookmarks.sync(activeLanguage, new Set(editionsCache.keys()));
@@ -2093,15 +2155,15 @@
   }
 
   // ---------- 7e. Plain Full-Width Practice Quiz Sheet (Duplicate of Quiz Book — NO book interface!) ----------
-  let plainQuizCount = 5;
+  let plainQuizCount = "auto";
   let plainQuizData = [];
   let plainQuizAnswered = 0;
   let plainQuizCorrect = 0;
 
   function syncPlainQuizCountUI(count) {
-    plainQuizCount = Number(count) || 5;
+    plainQuizCount = count === "auto" ? "auto" : (Number(count) || 5);
     document.querySelectorAll("#plainQuizCountGroup .qt-pill").forEach((b) => {
-      b.classList.toggle("active", Number(b.dataset.pqCount) === plainQuizCount);
+      b.classList.toggle("active", b.dataset.pqCount === String(plainQuizCount));
     });
   }
 
@@ -2129,6 +2191,9 @@
       if (meta && meta.capped && meta.reason) {
         notice.textContent = `${meta.reason} Showing ${plainQuizData.length} questions.`;
         notice.hidden = false;
+      } else if (meta && meta.auto && plainQuizData.length) {
+        notice.textContent = `${meta.recommended_by === "ai" ? "AI" : "Content analysis"} selected ${plainQuizData.length} questions for this passage.`;
+        notice.hidden = false;
       } else if (plainQuizData.length) {
         notice.textContent = `Showing ${plainQuizData.length} questions (${activeLanguage} edition).`;
         notice.hidden = false;
@@ -2136,7 +2201,7 @@
         notice.hidden = true;
       }
     }
-    if (meta && meta.requested) syncPlainQuizCountUI(meta.actual || plainQuizData.length || 5);
+    if (meta && meta.requested) syncPlainQuizCountUI(meta.auto ? "auto" : (meta.requested || meta.actual || 5));
     updatePlainQuizProgress();
 
     const keys = ["A", "B", "C", "D"];
@@ -2211,7 +2276,7 @@
 
   document.querySelectorAll("#plainQuizCountGroup .qt-pill").forEach((btn) => {
     btn.addEventListener("click", async () => {
-      syncPlainQuizCountUI(Number(btn.dataset.pqCount));
+      syncPlainQuizCountUI(btn.dataset.pqCount);
       if (!sourceDoc || isGenerating) return;
       const rBtn = $("plainQuizRefreshBtn");
       if (rBtn) rBtn.click();

@@ -745,10 +745,11 @@
                   <div class="book-field">
                     <div class="bf-row">
                       <span class="bf-label" id="quizCountLabel">Quiz Questions</span>
-                      <span class="mono bf-hint" id="quizCapHint">Auto-adjusted to content</span>
+                      <span class="mono bf-hint" id="quizCapHint">AI picks an ideal amount</span>
                     </div>
                     <div class="ink-pills" id="quizCountGroup" role="radiogroup" aria-labelledby="quizCountLabel">
-                      <button type="button" class="ink-pill active" role="radio" aria-checked="true" data-qcount="5">5</button>
+                      <button type="button" class="ink-pill active" role="radio" aria-checked="true" data-qcount="auto">AI</button>
+                      <button type="button" class="ink-pill" role="radio" aria-checked="false" data-qcount="5">5</button>
                       <button type="button" class="ink-pill" role="radio" aria-checked="false" data-qcount="10">10</button>
                       <button type="button" class="ink-pill" role="radio" aria-checked="false" data-qcount="15">15</button>
                       <button type="button" class="ink-pill" role="radio" aria-checked="false" data-qcount="20">20</button>
@@ -1018,7 +1019,8 @@
                     </div>
                     <div class="quiz-toolbar">
                       <div class="qt-pills" id="quizSpreadCountGroup" role="radiogroup" aria-label="Change number of quiz questions">
-                        <button type="button" class="qt-pill active" data-qcount="5">5Q</button>
+                        <button type="button" class="qt-pill active" data-qcount="auto">AI</button>
+                        <button type="button" class="qt-pill" data-qcount="5">5Q</button>
                         <button type="button" class="qt-pill" data-qcount="10">10Q</button>
                         <button type="button" class="qt-pill" data-qcount="15">15Q</button>
                         <button type="button" class="qt-pill" data-qcount="20">20Q</button>
@@ -1240,6 +1242,44 @@
          4. LEARNING RESOURCES BELOW THE 3D BOOK (VIDEOS & PYQs)
          ========================================================= -->
     <section id="learningResources" class="resources-section" hidden>
+      <!-- Direct-Play Animated Explanation & Concept Graph (ABOVE Video Suggestions, BELOW Book Section) -->
+      <div class="res-panel" id="animatedExplanationSection">
+        <div class="res-head">
+          <div>
+            <span class="section-kicker">Direct-Play Visual Explainer</span>
+            <h2>Animated Concept &amp; Process Graph</h2>
+            <p class="res-sub">Plays here with source-grounded abstract diagrams and key ideas — no people or invented data.</p>
+          </div>
+          <div class="ae-mode-group" role="group" aria-label="Animation view mode">
+            <button type="button" class="qt-pill active" data-anim-mode="split">Split View</button>
+            <button type="button" class="qt-pill" data-anim-mode="graph">Concept Graph</button>
+            <button type="button" class="qt-pill" data-anim-mode="chart">Process Graph</button>
+            <button type="button" id="regenAnimBtn" class="btn-outline btn-sm">↻ Regenerate</button>
+          </div>
+        </div>
+
+        <p class="res-notice" id="animStatusNotice" hidden></p>
+
+        <div class="ae-stage-wrap">
+          <canvas id="animCanvas" class="ae-canvas" width="960" height="460" aria-label="Animated concept graph and process explanation"></canvas>
+        </div>
+
+        <div class="ae-caption-bar">
+          <span class="ae-callout-pill" id="animCallout" hidden></span>
+          <p class="ae-subtitle" id="animSubtitle">Transform a chapter to generate and play its animated visual explanation.</p>
+        </div>
+
+        <div class="ae-controls">
+          <button type="button" id="animPlayBtn" class="btn-gold btn-sm" aria-pressed="false">
+            <span id="animPlayLabel">Play Explanation</span>
+          </button>
+          <button type="button" id="animRestartBtn" class="btn-outline btn-sm">⟲ Restart</button>
+          <button type="button" id="animVoiceBtn" class="btn-outline btn-sm" aria-pressed="false">Voice Off</button>
+        </div>
+
+        <div class="ae-scene-bar" id="animSceneBar" aria-label="Jump to explanation scene"></div>
+      </div>
+
       <!-- Recommended Videos ("Learn Through Videos") -->
       <div class="res-panel" id="videosSection">
         <div class="res-head">
@@ -1268,7 +1308,8 @@
           <div class="pq-head-controls">
             <span class="mastery-pill mono" id="plainQuizProgress">0 / 0 answered</span>
             <div class="qt-pills" id="plainQuizCountGroup" role="radiogroup" aria-label="Plain quiz question count">
-              <button type="button" class="qt-pill active" data-pq-count="5">5Q</button>
+              <button type="button" class="qt-pill active" data-pq-count="auto">AI</button>
+              <button type="button" class="qt-pill" data-pq-count="5">5Q</button>
               <button type="button" class="qt-pill" data-pq-count="10">10Q</button>
               <button type="button" class="qt-pill" data-pq-count="15">15Q</button>
               <button type="button" class="qt-pill" data-pq-count="20">20Q</button>
@@ -1441,6 +1482,7 @@
   <script src="{{ url_for('static', filename='js/audio-engine.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/book-showcase.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/three-library.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/animated-explainer.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/book-components.js') }}" defer></script>
   <script src="{{ url_for('static', filename='app.js') }}" defer></script>
 </body>
