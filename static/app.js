@@ -618,6 +618,35 @@
     hardcoverBook.open();
   });
 
+  // Mobile Navigation Drawer toggle + close on link click / Escape / resize
+  const mobileMenuBtn = $("mobileMenuBtn");
+  const mobileNavDrawer = $("mobileNavDrawer");
+  if (mobileMenuBtn && mobileNavDrawer) {
+    const closeMobileMenu = () => {
+      mobileNavDrawer.hidden = true;
+      mobileMenuBtn.setAttribute("aria-expanded", "false");
+      mobileMenuBtn.setAttribute("aria-label", "Open navigation menu");
+    };
+    mobileMenuBtn.addEventListener("click", () => {
+      const opening = mobileNavDrawer.hidden;
+      mobileNavDrawer.hidden = !opening;
+      mobileMenuBtn.setAttribute("aria-expanded", String(opening));
+      mobileMenuBtn.setAttribute("aria-label", opening ? "Close navigation menu" : "Open navigation menu");
+    });
+    mobileNavDrawer.querySelectorAll("a").forEach((a) => {
+      a.addEventListener("click", () => {
+        if (a.id === "mobileNavOpenBook") hardcoverBook.open();
+        closeMobileMenu();
+      });
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !mobileNavDrawer.hidden) closeMobileMenu();
+    });
+    window.addEventListener("resize", () => {
+      if (window.innerWidth > 960 && !mobileNavDrawer.hidden) closeMobileMenu();
+    }, { passive: true });
+  }
+
   // ---------- 6. Pill Controls & Word Counter ----------
   const paragraph = $("paragraph");
   const errBox = $("error");
@@ -788,6 +817,10 @@
       applyHighlight();
       showToast(`Loaded ${label} sample`);
     }
+    // Mobile UX fix: switch straight to the "Write Text" page so students immediately see their loaded sample & Transform button!
+    if (window.matchMedia && window.matchMedia("(max-width: 820px)").matches && pageTurn.current === 0) {
+      pageTurn.setMobileSide("right");
+    }
   }
 
   document.querySelectorAll("[data-sample]").forEach((btn) => {
@@ -817,6 +850,9 @@
       void wrap.offsetWidth;
       wrap.classList.add("flash");
       showToast(`Imported ${data.words} words from ${data.filename}`);
+      if (window.matchMedia && window.matchMedia("(max-width: 820px)").matches && pageTurn.current === 0) {
+        pageTurn.setMobileSide("right");
+      }
     },
   });
 
@@ -2116,6 +2152,63 @@
         plainQuizRefreshBtn.disabled = false;
         plainQuizRefreshBtn.textContent = oldTxt;
       }
+    });
+  }
+
+  // Reusable printable Quiz Sheet downloader (.txt — Questions + separate Answer Key!)
+  function downloadQuizSheet(quiz, labelSuffix = "quiz") {
+    if (!Array.isArray(quiz) || !quiz.length) {
+      showToast("Generate or transform a chapter first to download questions.");
+      return;
+    }
+    const letters = ["A", "B", "C", "D"];
+    const title = (sourceDoc && (sourceDoc.chapterDetected || sourceDoc.baseTopic)) || "Study Chapter";
+    const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "chapter";
+    const lines = [
+      `TEXTBOOK HELPER — ${title.toUpperCase()}`,
+      `Edition: ${activeLanguage}  |  Questions: ${quiz.length}  |  Date: ${new Date().toISOString().slice(0, 10)}`,
+      "=".repeat(64),
+      "",
+      "PART 1 — QUESTIONS",
+      "",
+      ...quiz.flatMap((q, i) => [
+        `${i + 1}. ${q.question}`,
+        ...(q.options || []).map((o, j) => `   ${letters[j] || j + 1}) ${o}`),
+        "",
+      ]),
+      "=".repeat(64),
+      "PART 2 — ANSWER KEY & EXPLANATIONS",
+      "",
+      ...quiz.map((q, i) => {
+        const ansLetter = letters[q.answer] || String(q.answer + 1);
+        const ansText = (q.options && q.options[q.answer]) ? ` (${q.options[q.answer]})` : "";
+        return `${i + 1}. ${ansLetter}${ansText}${q.explanation ? ` — ${q.explanation}` : ""}`;
+      }),
+    ];
+    const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${slug}-${labelSuffix}-${activeLanguage.toLowerCase()}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showToast(`Downloaded ${a.download}`);
+  }
+
+  const downloadQuizBtn = $("downloadQuizBtn");
+  if (downloadQuizBtn) {
+    downloadQuizBtn.addEventListener("click", () => {
+      const ed = editionsCache.get(activeLanguage);
+      downloadQuizSheet(ed ? ed.quiz : [], "quiz-book");
+    });
+  }
+
+  const plainQuizDownloadBtn = $("plainQuizDownloadBtn");
+  if (plainQuizDownloadBtn) {
+    plainQuizDownloadBtn.addEventListener("click", () => {
+      downloadQuizSheet(plainQuizData, "practice-questions");
     });
   }
 

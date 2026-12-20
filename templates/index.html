@@ -22,7 +22,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
@@ -137,7 +137,7 @@
           <span id="aiBadgeText">Checking AI…</span>
         </div>
 
-        <button id="themeToggle" class="theme-btn" type="button" aria-label="Switch to daylight reading room" title="Toggle Evening Library / Daylight Reading Room">
+        <button id="themeToggle" class="theme-btn" type="button" aria-label="Switch to daylight reading room" title="Toggle Midnight Navy / Soft White mode">
           <svg class="icon-sun" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="4"></circle>
             <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
@@ -146,8 +146,27 @@
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
           </svg>
         </button>
+
+        <button id="mobileMenuBtn" class="mobile-menu-btn" type="button" aria-label="Open navigation menu" aria-expanded="false" aria-controls="mobileNavDrawer">
+          <svg class="icon-menu" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <line x1="4" y1="7" x2="20" y2="7"></line>
+            <line x1="4" y1="12" x2="20" y2="12"></line>
+            <line x1="4" y1="17" x2="20" y2="17"></line>
+          </svg>
+          <svg class="icon-close" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+          </svg>
+        </button>
       </div>
     </div>
+    <nav id="mobileNavDrawer" class="mobile-nav-drawer" aria-label="Mobile navigation" hidden>
+      <a href="#library" class="mnav-link">Library</a>
+      <a href="#nineLibrary" class="mnav-link">10-Book Shelf</a>
+      <a href="#showcase" class="mnav-link">Showcase</a>
+      <a href="#bookWorkspace" class="mnav-link" id="mobileNavOpenBook">My Book</a>
+      <a href="{{ url_for('privacy') }}" class="mnav-link">Privacy Policy</a>
+    </nav>
   </header>
 
   <main>
@@ -999,6 +1018,9 @@
                       <button type="button" id="regenQuizBtn" class="page-copy" title="Regenerate quiz only">
                         <span>↻</span>
                       </button>
+                      <button type="button" id="downloadQuizBtn" class="page-copy" title="Download generated questions (.txt)">
+                        <span>↓</span>
+                      </button>
                     </div>
                   </div>
 
@@ -1244,6 +1266,7 @@
               <button type="button" class="qt-pill" data-pq-count="20">20Q</button>
             </div>
             <button type="button" id="plainQuizRefreshBtn" class="btn-outline btn-sm">↻ Refresh</button>
+            <button type="button" id="plainQuizDownloadBtn" class="btn-outline btn-sm" title="Download practice questions &amp; answer key (.txt)">↓ Download Qs</button>
           </div>
         </div>
 
