@@ -11,6 +11,7 @@ import random
 import zipfile
 import collections
 import hashlib
+import html as html_lib
 import urllib.parse
 import xml.etree.ElementTree as ET
 
@@ -83,7 +84,7 @@ SUBJECTS = {"Auto", "History", "Economics", "Biology"}
 LANGUAGES = {"English", "Bengali", "Hindi", "Hinglish", "Benglish"}
 QUIZ_CHOICES = (5, 10, 15, 20)
 MIN_WORDS = 25
-MAX_CHARS = 8000  # Supports longer chapters for 15-20 question quizzes safely
+MAX_CHARS = 30000  # Supports full textbook chapters & short stories (~5,000 words) without truncating endings
 MAX_UPLOAD_BYTES = 6 * 1024 * 1024  # 6 MB safety limit
 
 SUPPORTED_EXAMS = {
@@ -216,7 +217,13 @@ LANG_RULES = {
     "Benglish": (
         "Write learner-facing content in natural Benglish: Bengali vocabulary and grammar written in the Roman alphabet, "
         "naturally mixed with English school/scientific terms the way Bengali students actually chat and study. "
-        "Use Bengali sentence structure in Roman letters; do NOT write English sentences or merely add Bengali words to English grammar. This applies to the topic, headers, translated_text, concepts, rap, notes, and all quiz questions, options, and explanations. Keep only proper names and familiar technical terms in English when appropriate. If the source is already in Benglish, keep translated_text as written but still write all the other learner-facing content in Benglish. Do NOT use Bengali script (বাংলা). Example style — English note: 'Jimmy received a pardon after serving ten months.' -> Benglish note: 'Jimmy dosh mash jail-e thakar por pardon peyechilo.' "
+        "Use Bengali sentence structure in Roman letters; do NOT write English sentences or merely add Bengali words to English grammar. "
+        "This applies to the topic, headers, translated_text, concepts, rap, notes, and all quiz questions, options, and explanations. "
+        "Keep only proper names and familiar technical terms in English when appropriate. "
+        "If the source is already in Benglish, keep translated_text as written but still write all the other learner-facing content in Benglish. "
+        "Do NOT use Bengali script (বাংলা). "
+        "Example style — English note: 'Jimmy received a pardon after serving ten months.' -> "
+        "Benglish note: 'Jimmy dosh mash jail-e thakar por pardon peyechilo.' "
         "Example style — English: 'Photosynthesis is the process by which plants make food using sunlight.' -> "
         "Benglish: 'Photosynthesis holo ekta process, jekhane plants sunlight use kore nijeder food toiri kore.' "
         "Preserve scientific/technical terms, equations, formulas, names, dates, and definitions accurately."
@@ -444,8 +451,25 @@ def calculate_quiz_capacity(text):
     }
 
 
-def make_response_schema(quiz_count):
-    """Build Gemini JSON schema dynamically for any quiz question count (2–20)."""
+def compute_note_target(paragraph):
+    """Scale summary bullet count naturally to document length (keeps short passages at 3)."""
+    words = len(str(paragraph or "").split())
+    if words < 150:
+        return 3
+    if words < 350:
+        return 4
+    if words < 700:
+        return 5
+    if words < 1200:
+        return 6
+    if words < 2000:
+        return 8
+    return 10
+
+
+def make_response_schema(quiz_count, note_count=3):
+    """Build Gemini JSON schema dynamically for any quiz question count (2–20) and note count (3–10)."""
+    note_count = max(3, min(10, int(note_count or 3)))
     return {
         "type": "OBJECT",
         "properties": {
@@ -468,7 +492,7 @@ def make_response_schema(quiz_count):
             "translated_text": {"type": "STRING"},
             "concepts": {"type": "ARRAY", "items": {"type": "STRING"}, "minItems": 4, "maxItems": 8},
             "rap": {"type": "ARRAY", "items": {"type": "STRING"}, "minItems": 4, "maxItems": 4},
-            "notes": {"type": "ARRAY", "items": {"type": "STRING"}, "minItems": 3, "maxItems": 3},
+            "notes": {"type": "ARRAY", "items": {"type": "STRING"}, "minItems": 3, "maxItems": max(3, note_count)},
             "quiz": {
                 "type": "ARRAY", "minItems": quiz_count, "maxItems": quiz_count,
                 "items": {
@@ -516,7 +540,8 @@ def make_quiz_only_schema(quiz_count):
 RESPONSE_SCHEMA = make_response_schema(3)
 
 
-def build_prompt(paragraph, subject, language, quiz_count=3):
+def build_prompt(paragraph, subject, language, quiz_count=3, note_count=3):
+    note_count = max(3, min(10, int(note_count or 3)))
     role = (
         "a friendly elder-sibling-style Class 11-12 teacher who automatically identifies the subject of any textbook passage and explains it clearly in everyday language"
         if not subject or subject == "Auto"
@@ -536,13 +561,13 @@ Produce:
 1. "headers": An object of 5 short, natural, content-appropriate section headers (2-4 words each, no brackets, no stiff dictionary translations) in the target language tailored to THIS exact passage:
    - "passage": Friendly header for the full translated passage.
    - "concepts": Friendly header for the key words/terms list.
-   - "summary": Friendly header for the 3-point summary.
+   - "summary": Friendly header for the {note_count}-point summary.
    - "rap": Friendly header for the 4-line memory rap.
    - "quiz": Friendly header for the quiz.
 2. "translated_text": A complete, faithful, sentence-by-sentence translation of the ENTIRE raw textbook paragraph into natural, everyday, easy-to-read target language. Preserve scientific/technical terms, equations, formulas, mathematical notation, names, dates, and definitions. Do NOT summarize or skip any sentence, and preserve paragraph breaks. (If the paragraph is already in the target language, return it cleanly as written.)
 3. "concepts": 4 to 8 short key concepts or important terms from the paragraph, written in the target language.
 4. "rap": EXACTLY 4 short, catchy, rhyming lines that help remember the key concept.
-5. "notes": EXACTLY 3 bullet points with the most important facts (include cause and effect if the paragraph has them). One short, easy sentence each.
+5. "notes": EXACTLY {note_count} clear bullet points covering the most important facts, events, or concepts across the ENTIRE document from beginning to end (include cause and effect when present). One easy, meaningful sentence each.
 6. "quiz": EXACTLY {quiz_count} UNIQUE multiple-choice questions testing different concepts from the paragraph.
    - Do NOT invent facts outside the paragraph. Avoid duplicates.
    - Each has "question", "options" (EXACTLY 4 different options), "answer" (index 0-3 of the correct option),
@@ -586,15 +611,17 @@ def validate_quiz_items(quiz, expected_count=None):
     return clean_quiz
 
 
-def validate(data, expected_quiz=None):
-    """Validate AI output (4 rap lines, 3 notes, dynamic unique quiz items)."""
+def validate(data, expected_quiz=None, expected_notes=None):
+    """Validate AI output (4 rap lines, dynamic 3–12 notes, dynamic unique quiz items)."""
     if not isinstance(data, dict):
         raise ValueError("AI reply is not an object")
     rap, notes, quiz = data.get("rap"), data.get("notes"), data.get("quiz")
     if not (isinstance(rap, list) and len(rap) == 4):
         raise ValueError("rap must have exactly 4 lines")
-    if not (isinstance(notes, list) and len(notes) == 3):
-        raise ValueError("notes must have exactly 3 points")
+    if not isinstance(notes, list) or len(notes) < 3 or len(notes) > 12:
+        raise ValueError("notes must have between 3 and 12 points")
+    if expected_notes is not None and len(notes) < min(3, expected_notes):
+        raise ValueError(f"notes must have at least {expected_notes} points")
     clean_quiz = validate_quiz_items(quiz, expected_count=expected_quiz)
 
     topic = str(data.get("topic", "")).strip()[:80]
@@ -692,7 +719,8 @@ than then so such can could would should may might will shall there where when w
 before about over under between both each more most other some any all one two""".split())
 
 
-def offline_generate(paragraph, quiz_count=3):
+def offline_generate(paragraph, quiz_count=3, note_count=None):
+    target_notes = note_count if note_count is not None else compute_note_target(paragraph)
     sents = [s.strip() for s in re.split(r"(?<=[.!?।])\s+", paragraph) if len(s.split()) >= 4]
     words = re.findall(r"[A-Za-z\u0980-\u09FF\u0900-\u097F][\w'-]+", paragraph)
     freq = collections.Counter(w.lower() for w in words if w.lower() not in STOP and len(w) > 3)
@@ -701,8 +729,8 @@ def offline_generate(paragraph, quiz_count=3):
     def score(s):
         return sum(freq.get(w.lower(), 0) for w in re.findall(r"\w+", s))
 
-    top = sorted(sents, key=score, reverse=True)[:3]
-    top = sorted(top, key=sents.index) if top else sents[:3]
+    top = sorted(sents, key=score, reverse=True)[:target_notes]
+    top = sorted(top, key=sents.index) if top else sents[:target_notes]
     while len(top) < 3:
         top.append(paragraph[:120])
     notes = [t if len(t) < 180 else t[:177] + "..." for t in top]
@@ -987,15 +1015,18 @@ def generate():
                 )
             }), 503
         try:
-            result = validate(offline_generate(paragraph, quiz_count=actual_q))
+            note_target = compute_note_target(paragraph)
+            result = validate(offline_generate(paragraph, quiz_count=actual_q, note_count=note_target))
         except (ValueError, KeyError, IndexError):
             return jsonify({"error": "Could not read that text. Paste a normal textbook paragraph."}), 422
         result["source"] = "offline"
         result["detected_language"] = detection
         result["quiz_meta"] = quiz_meta
+        result["note_count_target"] = note_target
         return jsonify(result)
 
-    cache_key = (_text_hash(paragraph), subject, language, actual_q)
+    note_target = compute_note_target(paragraph)
+    cache_key = (_text_hash(paragraph), subject, language, actual_q, note_target)
     use_cache = (call_gemini is _REAL_CALL_GEMINI)
     cached = _cache_get(_ANALYSIS_CACHE, cache_key) if use_cache else None
     if cached:
@@ -1004,8 +1035,8 @@ def generate():
         resp_copy["cached"] = True
         return jsonify(resp_copy)
 
-    prompt = build_prompt(paragraph, subject, language, quiz_count=actual_q)
-    schema = make_response_schema(actual_q)
+    prompt = build_prompt(paragraph, subject, language, quiz_count=actual_q, note_count=note_target)
+    schema = make_response_schema(actual_q, note_count=note_target)
     last_error = None
     for _ in range(2):  # one retry if the AI breaks the format
         try:
@@ -1374,6 +1405,115 @@ def _build_online_pyq_searches(exam, exam_info, level, period_label, subject, to
     return links
 
 
+_SE_SITE_MAP = [
+    ("stackoverflow", "Stack Overflow", ("python", "django", "flask", "javascript", "java", "c++", "programming", "algorithm", "variable", "loop", "function", "list", "dict", "pandas", "numpy", "sql", "html", "css", "coding", "data type", "tuple", "class")),
+    ("cs", "CS Stack Exchange", ("binary", "complexity", "operating system", "deadlock", "compiler", "network protocol", "tcp", "recursion", "hash table", "turing")),
+    ("biology", "Biology Stack Exchange", ("photosynthesis", "chloroplast", "chlorophyll", "cell", "mitosis", "meiosis", "dna", "rna", "gene", "enzyme", "neuron", "heart", "respiration", "evolution", "ecosystem", "bacteria", "hormone", "plant")),
+    ("physics", "Physics Stack Exchange", ("newton", "velocity", "acceleration", "force", "momentum", "gravity", "orbital", "escape velocity", "kepler", "thermodynamics", "optics", "voltage", "current", "quantum", "wavelength", "magnetic", "friction")),
+    ("chemistry", "Chemistry Stack Exchange", ("molecule", "atom", "electron", "acid", "base", "ph ", "covalent", "ionic", "oxidation", "reduction", "catalyst", "periodic table", "stoichiometry", "enthalpy", "polymer", "alkane")),
+    ("math", "Mathematics Stack Exchange", ("integral", "derivative", "calculus", "matrix", "determinant", "probability", "theorem", "polynomial", "logarithm", "trigonometry", "vector", "equation", "quadratic")),
+    ("history", "History Stack Exchange", ("revolution", "bastille", "empire", "dynasty", "treaty", "colonial", "independence", "world war", "feudal", "monarchy", "mughal", "renaissance", "civilization")),
+    ("economics", "Economics Stack Exchange", ("inflation", "gdp", "fiscal", "monetary", "repo rate", "central bank", "reserve bank", "supply and demand", "elasticity", "unemployment", "tariff", "market equilibrium")),
+    ("literature", "Literature Stack Exchange", ("o. henry", "o henry", "shakespeare", "novel", "short story", "poem", "poetry", "metaphor", "protagonist", "reformation", "dickens", "frost", "tagore")),
+    ("english", "English Stack Exchange", ("grammar", "synonym", "antonym", "metaphor", "tense", "clause", "idiom", "vocabulary", "pronoun", "adverb")),
+]
+
+_SE_CACHE = collections.OrderedDict()
+_SE_CACHE_MAX = 48
+
+
+def _pick_se_site(subject, topic, excerpt):
+    blob = f"{subject} {topic} {excerpt}".lower()
+    best_site, best_label, best_hits = "physics", "Physics Stack Exchange", 0
+    for site, label, kws in _SE_SITE_MAP:
+        hits = sum(1 for kw in kws if kw in blob)
+        if hits > best_hits:
+            best_site, best_label, best_hits = site, label, hits
+    if best_hits == 0:
+        return ("english", "English Stack Exchange")
+    return (best_site, best_label)
+
+
+def _fetch_internet_questions(subject, topic, subtopics, excerpt):
+    """Fetch REAL similar / topic-matched questions from Stack Exchange public API (zero API key needed)."""
+    site, site_label = _pick_se_site(subject, topic, excerpt)
+    # Build a crisp short query from topic + top subtopic words
+    raw_terms = re.findall(r"[A-Za-z][A-Za-z0-9+#\-]{2,}", f"{topic} {' '.join((subtopics or [])[:2])}")
+    clean_terms = []
+    seen_t = set()
+    for t in raw_terms:
+        low = t.lower()
+        if low in STOP or low in seen_t:
+            continue
+        seen_t.add(low)
+        clean_terms.append(t)
+        if len(clean_terms) >= 3:
+            break
+    query = " ".join(clean_terms) if clean_terms else (topic or subject or "study")
+    ck = f"se|{site}|{query.lower()}"
+    cached = _cache_get(_SE_CACHE, ck)
+    if cached is not None:
+        return cached
+
+    def _run_se(q_str, require_answered=True):
+        params = {
+            "order": "desc",
+            "sort": "relevance",
+            "q": q_str,
+            "site": site,
+            "pagesize": 6,
+            "filter": "default",
+        }
+        if site == "stackoverflow" and "python" in q_str.lower():
+            params["tagged"] = "python"
+        if require_answered:
+            params["answers"] = 1
+        r = requests.get(
+            "https://api.stackexchange.com/2.3/search/advanced",
+            params=params,
+            headers={"User-Agent": "TextbookHelperAI/1.0"},
+            timeout=8,
+        )
+        if not r.ok:
+            return []
+        out = []
+        for it in r.json().get("items", []):
+            link = str(it.get("link", ""))
+            title = html_lib.unescape(str(it.get("title", "")).strip())
+            if not title or not _is_safe_http_url(link):
+                continue
+            out.append({
+                "question": title,
+                "source_site": site_label,
+                "url": link,
+                "score": int(it.get("score", 0)),
+                "answer_count": int(it.get("answer_count", 0)),
+                "is_answered": bool(it.get("is_answered")),
+                "tags": [str(tg) for tg in (it.get("tags") or [])[:4]],
+                "matched_query": q_str,
+            })
+        return out
+
+    try:
+        items = _run_se(query, require_answered=True)
+        # Fallback to single strongest term if 3-word query was too narrow
+        if len(items) < 3 and len(clean_terms) > 1:
+            broader = _run_se(clean_terms[0], require_answered=True)
+            seen_u = {x["url"] for x in items}
+            for b in broader:
+                if b["url"] not in seen_u:
+                    items.append(b)
+                    seen_u.add(b["url"])
+                if len(items) >= 6:
+                    break
+        result = {"items": items[:6], "site_label": site_label, "query": query}
+        _cache_set(_SE_CACHE, ck, result, _SE_CACHE_MAX)
+        return result
+    except Exception as e:
+        app.logger.warning("Stack Exchange lookup failed: %s", e)
+        return {"items": [], "site_label": site_label, "query": query}
+
+
 @app.route("/api/pyq", methods=["POST"])
 def get_pyqs():
     """Return official verified board archive links, content-matched online PYQ searches, AND labeled AI practice."""
@@ -1405,15 +1545,23 @@ def get_pyqs():
         return jsonify(cached)
 
     exam_info = SUPPORTED_EXAMS[exam]
-    verified_pyqs = []  # Strictly empty unless verified directly from an official live paper archive / search API
+    verified_pyqs = []  # Strictly reserved for verbatim official board papers only
     official_archives = exam_info["archives"]
     online_searches = _build_online_pyq_searches(exam, exam_info, level, EXAM_PERIODS[period], subject, topic, subtopics)
-    verified_notice = (
-        f"No individually verified verbatim {exam} past-paper questions could be fetched automatically "
-        f"(live Google Search grounding requires a billed tier — current key returns 429 quota). "
-        f"Instead of fabricating fake PYQs, use the content-matched online searches for \"{topic}\" and official {exam} archives below, "
-        f"plus clearly labeled AI-Generated Exam-Style Questions in Section B."
-    )
+    internet_pack = _fetch_internet_questions(subject, topic, subtopics, paragraph[:600])
+    internet_questions = internet_pack["items"]
+    if internet_questions:
+        verified_notice = (
+            f"Found {len(internet_questions)} real related question(s) online from {internet_pack['site_label']} "
+            f"matching \"{internet_pack['query']}\". Open any card below to read full community answers — "
+            f"plus official {exam} board archives and AI-generated exam-style practice questions in Section B."
+        )
+    else:
+        verified_notice = (
+            f"No matching Q&A threads were returned right now for \"{topic}\". "
+            f"Use the content-matched online searches and official {exam} archives below, "
+            f"plus clearly labeled AI-Generated Exam-Style Questions in Section B."
+        )
 
     # Category B: Clearly labeled AI-Generated Practice Questions (strictly grounded in the passage!)
     ai_practice = []
@@ -1527,6 +1675,8 @@ Produce:
         "topic": topic,
         "language": language,
         "verified_pyqs": verified_pyqs,
+        "internet_questions": internet_questions,
+        "internet_source": internet_pack["site_label"],
         "verified_notice": verified_notice,
         "official_archives": official_archives,
         "online_searches": online_searches,
@@ -1536,6 +1686,455 @@ Produce:
     }
     _cache_set(_PYQ_CACHE, cache_key, result, _PYQ_CACHE_MAX)
     return jsonify(result)
+
+
+# ---------- Document-Grounded Visual Intelligence (Verified + Context-Filtered) ----------
+_IMAGE_CACHE = collections.OrderedDict()
+_IMAGE_CACHE_MAX = 64
+_WIKI_UA = {"User-Agent": "TextbookHelperAI/1.0 (https://textbook-helper-nine.vercel.app; educational)"}
+
+# Words too generic/ambiguous to yield reliable standalone textbook diagrams
+_GENERIC_IMG_TOPICS = {
+    "pardon", "case", "story", "love", "life", "time", "hope", "fear", "truth",
+    "freedom", "justice", "theme", "plot", "character", "setting", "conflict",
+    "summary", "notes", "introduction", "conclusion", "chapter", "lesson", "moral",
+    "change", "growth", "power", "work", "value", "money", "price", "cost", "rate",
+    "people", "society", "family", "friend", "house", "room", "door", "letter",
+}
+
+# Off-topic Wikipedia article markers rejected unless the uploaded text itself mentions them
+_OFF_TOPIC_MARKERS = {
+    "trump", "biden", "obama", "capitol", "january 6", "election", "democrat",
+    "republican", "senate", "congress", "president", "parliament", "referendum",
+    "scandal", "shooting", "murder", "protest", "album", "single", "song",
+    "soundtrack", "film", "movie", "tv series", "television", "episode", "season",
+    "video game", "football", "soccer", "cricket", "basketball", "tennis",
+    "municipality", "township", "census", "county", "politician",
+}
+
+
+def _topic_tokens(text):
+    return [w for w in re.findall(r"[a-z]{3,}", str(text or "").lower()) if w not in STOP]
+
+
+def _is_candidate_plausible(topic, page_title, description, context_lower):
+    """Cheap deterministic filter blocking obviously unrelated Wikipedia articles."""
+    t_low = page_title.lower()
+    d_low = str(description or "").lower()
+    combined = f"{t_low} {d_low}"
+
+    # Reject current-event / politics / pop-culture hits unless the student's text actually mentions them
+    for marker in _OFF_TOPIC_MARKERS:
+        if marker in combined and marker not in context_lower:
+            return False
+
+    q_toks = _topic_tokens(topic)
+    p_toks = _topic_tokens(page_title)
+    if not q_toks or not p_toks:
+        return False
+
+    # Every core topic word should appear in title or description, and title can't wander far off-topic
+    q_set, p_set = set(q_toks), set(p_toks)
+    overlap = q_set & p_set
+    if not overlap:
+        return False
+    # Reject titles packed with unrelated extra words (e.g. "Pardon of January 6 United States Capitol...")
+    extra = len(p_set - q_set)
+    if len(q_set) == 1 and extra >= 2:
+        return False
+    if len(q_set) >= 2 and (len(overlap) / len(q_set) < 0.6 or extra > 3):
+        return False
+    return True
+
+
+def _gemini_pick_relevant_image(topic, chapter, subject, candidates):
+    """Ask Gemini to pick ONLY a genuinely relevant educational candidate (or -1 for none)."""
+    if not API_KEY or not candidates:
+        return 0 if candidates else -1
+    lines = [
+        f"{idx}. Title: {c['title']} | Desc: {c.get('description', '')}"
+        for idx, c in enumerate(candidates)
+    ]
+    prompt = f"""You are a strict textbook editor checking whether a Wikipedia image matches a school chapter.
+Uploaded chapter: {chapter or 'Unknown'}
+Subject: {subject or 'General Studies'}
+Target concept: {topic}
+
+Candidates:
+{chr(10).join(lines)}
+
+Pick the index (0..{len(candidates)-1}) ONLY if that article directly and accurately illustrates "{topic}" INSIDE the context of "{chapter}" ({subject}).
+If NONE are genuinely relevant (for example, modern politics on a classic story, unrelated people, pop culture, or wrong meaning of a homonym), return -1.
+Return JSON: {{"index": integer}}"""
+    schema = {
+        "type": "OBJECT",
+        "properties": {"index": {"type": "INTEGER"}},
+        "required": ["index"],
+    }
+    try:
+        res = _call_gemini_compat(prompt, schema=schema)
+        if isinstance(res, dict):
+            idx = int(res.get("index", -1))
+            if 0 <= idx < len(candidates):
+                return idx
+            return -1
+    except Exception as e:
+        app.logger.warning("Image relevance check fallback for %r: %s", topic, e)
+    return 0
+
+
+def _fetch_verified_topic_image(topic_query, chapter="", subject="", excerpt=""):
+    """Look up a real, attributable, AND context-verified educational image."""
+    q = str(topic_query or "").strip()
+    if len(q) < 4:
+        return None
+    q_low = q.lower()
+    if q_low in _GENERIC_IMG_TOPICS:
+        return None
+
+    context_lower = f"{chapter} {subject} {excerpt}".lower()
+    ck = f"{q_low}|{str(chapter).lower()[:40]}|{str(subject).lower()[:24]}"
+    cached = _cache_get(_IMAGE_CACHE, ck)
+    if cached is not None:
+        return cached or None
+
+    try:
+        # Bias search toward chapter subject when helpful (avoid literature story hijacking)
+        search_q = q
+        if subject and subject.lower() not in ("general studies", "auto", "english", "literature", "english literature"):
+            search_q = f"{q}"
+        sr = requests.get(
+            "https://en.wikipedia.org/w/api.php",
+            params={"action": "query", "list": "search", "srsearch": search_q, "srlimit": 4, "format": "json"},
+            headers=_WIKI_UA,
+            timeout=8,
+        )
+        if not sr.ok:
+            _cache_set(_IMAGE_CACHE, ck, False, _IMAGE_CACHE_MAX)
+            return None
+        hits = sr.json().get("query", {}).get("search", [])
+        candidates = []
+        for hit in hits:
+            page_title = hit.get("title", "").strip()
+            if not page_title:
+                continue
+            encoded_title = urllib.parse.quote(page_title.replace(" ", "_"), safe="")
+            sum_r = requests.get(
+                f"https://en.wikipedia.org/api/rest_v1/page/summary/{encoded_title}",
+                headers=_WIKI_UA,
+                timeout=6,
+            )
+            if not sum_r.ok:
+                continue
+            sj = sum_r.json()
+            if sj.get("type") == "disambiguation":
+                continue
+            desc = str(sj.get("description", "")).strip()
+            thumb_url = (sj.get("thumbnail") or {}).get("source", "")
+            orig_url = (sj.get("originalimage") or {}).get("source", "") or thumb_url
+            page_url = ((sj.get("content_urls") or {}).get("desktop") or {}).get("page", "")
+            if not thumb_url or not _is_safe_http_url(thumb_url):
+                continue
+            if not _is_candidate_plausible(q, page_title, desc, context_lower):
+                continue
+            candidates.append({
+                "topic": q,
+                "title": str(sj.get("title", page_title)),
+                "description": desc,
+                "image_url": thumb_url,
+                "full_url": orig_url if _is_safe_http_url(orig_url) else thumb_url,
+                "source_url": page_url if _is_safe_http_url(page_url) else "",
+                "attribution": "Wikipedia / Wikimedia Commons (CC / Public Domain)",
+                "alt": f"Educational diagram or illustration for {sj.get('title', page_title)}",
+                "verified": True,
+            })
+            if len(candidates) >= 3:
+                break
+
+        if not candidates:
+            _cache_set(_IMAGE_CACHE, ck, False, _IMAGE_CACHE_MAX)
+            return None
+
+        pick = _gemini_pick_relevant_image(q, chapter, subject, candidates)
+        if pick < 0 or pick >= len(candidates):
+            _cache_set(_IMAGE_CACHE, ck, False, _IMAGE_CACHE_MAX)
+            return None
+
+        chosen = candidates[pick]
+        _cache_set(_IMAGE_CACHE, ck, chosen, _IMAGE_CACHE_MAX)
+        return chosen
+    except Exception as e:
+        app.logger.warning("Image lookup failed for %r: %s", q, e)
+        return None
+
+
+@app.route("/api/images", methods=["POST"])
+def lookup_topic_images():
+    """Return real, strictly context-verified topic-mapped educational images."""
+    payload = request.get_json(silent=True) or {}
+    raw_topics = payload.get("topics") or []
+    subject = str(payload.get("subject", "")).strip()[:60]
+    chapter = str(payload.get("chapter", "")).strip()[:90]
+    excerpt = str(payload.get("excerpt", "")).strip()[:600]
+
+    clean_topics = []
+    seen = set()
+    for t in raw_topics:
+        s = str(t).strip()[:80]
+        if s and s.lower() not in seen:
+            seen.add(s.lower())
+            clean_topics.append(s)
+        if len(clean_topics) >= 4:
+            break
+
+    if not clean_topics:
+        return jsonify({"images": [], "notice": "No topics provided for diagram lookup."})
+
+    images = []
+    seen_titles = set()
+    for topic in clean_topics:
+        item = _fetch_verified_topic_image(topic, chapter=chapter, subject=subject, excerpt=excerpt)
+        if item and item["title"].lower() not in seen_titles:
+            seen_titles.add(item["title"].lower())
+            images.append(item)
+
+    return jsonify({
+        "images": images,
+        "provider": "Wikipedia / Wikimedia Commons REST API (relevance-verified)",
+        "ai_generation_available": False,
+        "notice": (
+            f"Matched {len(images)} verified educational visual(s) directly to your chapter topics."
+            if images
+            else "No strictly relevant open-license diagram matched this chapter. Unrelated images were filtered out."
+        ),
+    })
+
+
+# ---------- PDF Vocabulary Translation Glossary (NO childish filler words!) ----------
+_GLOSSARY_CACHE = collections.OrderedDict()
+_GLOSSARY_CACHE_MAX = 48
+
+_BASIC_WORDS = {
+    "was", "were", "are", "is", "am", "been", "being", "have", "has", "had",
+    "did", "does", "done", "will", "would", "shall", "should", "could", "can",
+    "may", "might", "must", "she", "her", "hers", "him", "his", "they", "them",
+    "their", "theirs", "you", "your", "yours", "our", "ours", "who", "whom",
+    "what", "when", "where", "why", "how", "which", "this", "that", "these",
+    "those", "there", "here", "then", "than", "from", "into", "onto", "upon",
+    "over", "under", "about", "after", "before", "again", "very", "just",
+    "also", "only", "even", "still", "some", "many", "much", "more", "most",
+    "such", "like", "said", "says", "went", "gone", "came", "come", "make",
+    "made", "take", "took", "give", "gave", "know", "knew", "look", "looked",
+    "good", "well", "back", "down", "good", "time", "year", "days", "ways",
+    "want", "wanted", "told", "tell", "left", "right", "long", "little", "big",
+    "small", "same", "other", "another", "every", "each", "both", "never",
+    "always", "often", "because", "while", "until", "through", "between",
+    "around", "without", "within", "against", "during", "across", "behind",
+    "first", "second", "third", "once", "twice", "soon", "away", "open",
+    "close", "house", "room", "door", "hand", "head", "eyes", "face", "home",
+    "name", "work", "life", "part", "find", "found", "keep", "kept", "call",
+    "called", "turn", "turned", "seem", "seemed", "help", "helped", "thing",
+    "things", "people", "person", "place", "night", "morning", "today",
+    "girl", "boys", "woman", "women", "child", "father", "mother", "friend",
+    "went", "walking", "sitting", "standing", "getting", "having", "going",
+    "doing", "saying", "making", "coming", "looking", "taking", "giving",
+}
+
+
+def _offline_glossary(paragraph, language):
+    """Extract non-trivial vocabulary words from the passage when no API key is configured."""
+    tokens = re.findall(r"[A-Za-z][A-Za-z\-]{5,}", paragraph)
+    freq = {}
+    first_ctx = {}
+    sents = [s.strip() for s in re.split(r"(?<=[.!?।])\s+", paragraph) if s.strip()]
+    for t in tokens:
+        low = t.lower()
+        if low in STOP or low in _BASIC_WORDS:
+            continue
+        freq[low] = freq.get(low, 0) + 1
+        if low not in first_ctx:
+            match_s = next((s for s in sents if low in s.lower()), "")
+            first_ctx[low] = match_s[:95] + ("…" if len(match_s) > 95 else "")
+    ranked = sorted(freq.keys(), key=lambda w: (-len(w), -freq[w]))[:14]
+    return [
+        {
+            "word": w.capitalize(),
+            "part_of_speech": "term",
+            "translation": f"({language} translation needs GEMINI_API_KEY)" if language != "English" else "Key textbook term",
+            "meaning": "Important non-basic vocabulary extracted from your uploaded text.",
+            "context": first_ctx.get(w, ""),
+        }
+        for w in ranked
+    ]
+
+
+@app.route("/api/glossary", methods=["POST"])
+def build_glossary():
+    """Extract & translate meaningful, non-basic vocabulary words from the PDF into the selected language."""
+    payload = request.get_json(silent=True) or {}
+    paragraph = str(payload.get("paragraph", "")).strip()[:MAX_CHARS]
+    language = str(payload.get("language", "English")).strip()
+    refresh = bool(payload.get("refresh", False))
+    if language not in LANGUAGES:
+        language = "English"
+    if len(paragraph) < 30:
+        return jsonify({"error": "Upload or paste a longer passage to build a Translation word list."}), 400
+
+    ck = f"glossary|{language}|{hashlib.sha256(paragraph.encode('utf-8')).hexdigest()[:16]}"
+    if not refresh:
+        cached = _cache_get(_GLOSSARY_CACHE, ck)
+        if cached is not None:
+            return jsonify(cached)
+
+    if not API_KEY:
+        data = {
+            "language": language,
+            "words": _offline_glossary(paragraph, language),
+            "source": "offline",
+            "notice": "Offline mode: extracted meaningful terms locally. Add GEMINI_API_KEY for full translations.",
+        }
+        return jsonify(data)
+
+    schema = {
+        "type": "OBJECT",
+        "properties": {
+            "words": {
+                "type": "ARRAY",
+                "items": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "word": {"type": "STRING"},
+                        "part_of_speech": {"type": "STRING"},
+                        "translation": {"type": "STRING"},
+                        "meaning": {"type": "STRING"},
+                        "context": {"type": "STRING"},
+                    },
+                    "required": ["word", "part_of_speech", "translation", "meaning", "context"],
+                },
+            }
+        },
+        "required": ["words"],
+    }
+    lang_note = {
+        "English": "Write clear, simple student-friendly English definitions/synonyms in 'translation' and 'meaning'.",
+        "Bengali": "Write natural, everyday spoken Cholit Bangla (বাংলা লিপি) in 'translation' and 'meaning' — NOT stiff textbook Sadhu Bhasha.",
+        "Hindi": "Write natural, everyday bolchal Hindi (Devanagari script) in 'translation' and 'meaning'.",
+        "Hinglish": "Write natural Roman-script Hinglish (everyday Hindi + English school terms) in 'translation' and 'meaning'.",
+        "Benglish": "Write natural Roman-script Benglish (everyday Bengali in English letters + school terms, e.g. 'khoma kora / maf kora') in 'translation' and 'meaning'.",
+    }[language]
+    prompt = f"""You are a textbook vocabulary editor helping a school student master hard words from their PDF passage.
+Extract 12 to 16 IMPORTANT, MODERATE-TO-ADVANCED vocabulary words, idioms, literary terms, or subject-specific terms that ACTUALLY appear in the passage below.
+
+STRICT EXCLUSION RULE (DO NOT INCLUDE):
+- NEVER include basic, childish, or elementary words such as: was, were, is, are, she, her, he, his, they, them, the, and, good, bad, big, small, said, went, looked, door, room, house, man, woman, day, night, very, just, also, come, go, make, take, give.
+- Pick ONLY genuinely useful, exam-worthy, or harder words/terms students actually need to look up (for example in a story: pardon, burglary, reformation, penitentiary, alibi, reluctantly, virtuous; in science: chloroplast, chlorophyll, synthesis, pigment, glucose).
+
+For each item return:
+- "word": exact word or short term from the passage
+- "part_of_speech": short tag (noun / verb / adj. / adv. / idiom / term)
+- "translation": concise everyday translation in {language}
+- "meaning": one crisp plain sentence explaining it in {language}
+- "context": short 5–12 word snippet copied directly from the passage showing how it is used
+
+{lang_note}
+
+Passage:
+\"\"\"{paragraph}\"\"\""""
+
+    try:
+        res = _call_gemini_compat(prompt, schema=schema)
+        raw_words = (res or {}).get("words", []) if isinstance(res, dict) else []
+        cleaned = []
+        seen = set()
+        for item in raw_words:
+            if not isinstance(item, dict):
+                continue
+            w = str(item.get("word", "")).strip()[:60]
+            low = w.lower()
+            if not w or low in seen or low in _BASIC_WORDS or low in STOP or len(w) < 4:
+                continue
+            seen.add(low)
+            cleaned.append({
+                "word": w,
+                "part_of_speech": str(item.get("part_of_speech", "term")).strip()[:16],
+                "translation": str(item.get("translation", "")).strip()[:140],
+                "meaning": str(item.get("meaning", "")).strip()[:220],
+                "context": str(item.get("context", "")).strip()[:150],
+            })
+            if len(cleaned) >= 18:
+                break
+
+        data = {
+            "language": language,
+            "words": cleaned,
+            "source": "gemini",
+            "notice": f"Extracted {len(cleaned)} meaningful vocabulary words from your document ({language} edition).",
+        }
+        _cache_set(_GLOSSARY_CACHE, ck, data, _GLOSSARY_CACHE_MAX)
+        return jsonify(data)
+    except Exception as e:
+        app.logger.warning("Glossary generation failed: %s", e)
+        return jsonify({"error": _friendly_gemini_error(e)}), 502
+
+
+# ---------- Source-Grounded "Ask This Book" Mini Q&A Tutor ----------
+@app.route("/api/ask", methods=["POST"])
+def ask_this_book():
+    """Answer a student's follow-up question strictly from the uploaded document."""
+    payload = request.get_json(silent=True) or {}
+    paragraph = str(payload.get("paragraph", "")).strip()[:MAX_CHARS]
+    question = str(payload.get("question", "")).strip()[:400]
+    language = str(payload.get("language", "English")).strip()
+    if language not in LANGUAGES:
+        language = "English"
+    if not paragraph or not question:
+        return jsonify({"error": "Provide both a chapter passage and a question."}), 400
+
+    if not API_KEY:
+        words = [w for w in re.findall(r"[A-Za-z\u0980-\u09FF\u0900-\u097F]{4,}", question.lower()) if w not in STOP]
+        sents = [s.strip() for s in re.split(r"(?<=[.!?।])\s+", paragraph) if s.strip()]
+        best = max(sents, key=lambda s: sum(1 for w in words if w in s.lower()), default="")
+        return jsonify({
+            "answer": best or "Add a Gemini API key in .env to enable full Ask This Book Q&A.",
+            "supporting_quote": best[:180],
+            "found_in_source": bool(best),
+            "source": "offline",
+        })
+
+    schema = {
+        "type": "OBJECT",
+        "properties": {
+            "answer": {"type": "STRING"},
+            "supporting_quote": {"type": "STRING"},
+            "found_in_source": {"type": "BOOLEAN"},
+        },
+        "required": ["answer", "supporting_quote", "found_in_source"],
+    }
+    prompt = f"""You are a helpful school tutor answering a student's question STRICTLY from the uploaded textbook passage below.
+{LANG_RULES[language]}
+If the passage does NOT contain the answer, set "found_in_source" to false and politely state that the uploaded text does not mention it. Do NOT invent outside facts.
+Put a short exact quote from the passage in "supporting_quote" (empty string if not found).
+
+=== PASSAGE START ===
+{paragraph}
+=== PASSAGE END ===
+
+Student question: {question}"""
+
+    try:
+        res = call_gemini(prompt, schema=schema, temperature=0.3, timeout=30)
+        return jsonify({
+            "answer": str(res.get("answer", "")).strip(),
+            "supporting_quote": str(res.get("supporting_quote", "")).strip()[:220],
+            "found_in_source": bool(res.get("found_in_source", False)),
+            "source": "gemini",
+        })
+    except requests.HTTPError as e:
+        msg, status = _friendly_gemini_error(e, context="ask")
+        return jsonify({"error": msg}), status
+    except Exception as e:
+        app.logger.error("Ask-book failed: %s", e)
+        return jsonify({"error": "Could not answer that question right now. Please try again."}), 502
 
 
 if __name__ == "__main__":

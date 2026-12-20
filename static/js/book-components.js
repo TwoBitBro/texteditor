@@ -45,11 +45,23 @@ window.TextbookComponents = (() => {
       });
 
       this.bookEl.addEventListener("click", () => {
-        this.bookEl.classList.add("is-opening-full");
+        if (this.bookEl.classList.contains("is-dropping-out")) return;
+        const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (reduced) {
+          this.onOpen();
+          return;
+        }
+        // Continuous match-cut: hero book snaps shut & plunges straight down into the library pile!
+        this.bookEl.classList.remove("is-opening", "is-opening-full");
+        this.bookEl.classList.add("is-dropping-out");
+        if (this.shadowEl) this.shadowEl.classList.add("is-falling");
         setTimeout(() => {
           this.onOpen();
-          setTimeout(() => this.bookEl.classList.remove("is-opening-full"), 900);
-        }, 420);
+          setTimeout(() => {
+            this.bookEl.classList.remove("is-dropping-out");
+            if (this.shadowEl) this.shadowEl.classList.remove("is-falling");
+          }, 1200);
+        }, 290);
       });
     }
 
@@ -166,7 +178,7 @@ window.TextbookComponents = (() => {
 
   // ---------- 4. PageTurnController (3D leaf flip, chapters, keys, swipe) ----------
   class PageTurnController {
-    constructor({ bookEl, leafEl, chapterTabs, prevBtn, nextBtn, cornerPrev, cornerNext, pnChapter, pnCount, mpLeft, mpRight, onBeforeChange }) {
+    constructor({ bookEl, leafEl, chapterTabs, prevBtn, nextBtn, cornerPrev, cornerNext, pnChapter, pnCount, mpLeft, mpRight, onBeforeChange, onAfterChange, onChapterSelect }) {
       this.bookEl = bookEl;
       this.leafEl = leafEl;
       this.chapterTabs = chapterTabs;
@@ -179,6 +191,8 @@ window.TextbookComponents = (() => {
       this.mpLeft = mpLeft;
       this.mpRight = mpRight;
       this.onBeforeChange = onBeforeChange || (() => {});
+      this.onAfterChange = onAfterChange || (() => {});
+      this.onChapterSelect = onChapterSelect || null;
 
       this.current = 0;
       this.maxUnlocked = 0;
@@ -186,10 +200,11 @@ window.TextbookComponents = (() => {
       this.mobileSide = "left";
 
       this.meta = [
-        { title: "Chapter I · Manuscript Input", pages: "Pages 1–2 of 8", left: "Upload File", right: "Write Text" },
-        { title: "Chapter II · Source & Summary", pages: "Pages 3–4 of 8", left: "Original Text", right: "AI Summary" },
-        { title: "Chapter III · AI Rap & Beat Studio", pages: "Pages 5–6 of 8", left: "Rap Lyrics", right: "Beat Studio" },
-        { title: "Chapter IV · Memory Quiz", pages: "Pages 7–8 of 8", left: "Questions 1–2", right: "Q3 & Score" },
+        { title: "Chapter I · Manuscript Input", pages: "Pages 1–2 of 10", left: "Upload File", right: "Write Text" },
+        { title: "Chapter II · Source & Summary", pages: "Pages 3–4 of 10", left: "Original Text", right: "AI Summary" },
+        { title: "Chapter III · AI Rap & Beat Studio", pages: "Pages 5–6 of 10", left: "Rap Lyrics", right: "Beat Studio" },
+        { title: "Chapter IV · Memory Quiz", pages: "Pages 7–8 of 10", left: "Questions", right: "Score Seal" },
+        { title: "Chapter V · Translation Word Bank", pages: "Pages 9–10 of 10", left: "Words A", right: "Words B" },
       ];
 
       this.bind();
@@ -200,7 +215,10 @@ window.TextbookComponents = (() => {
       this.chapterTabs.forEach((tab) => {
         tab.addEventListener("click", () => {
           const target = Number(tab.dataset.spread);
-          if (!tab.disabled) this.goTo(target);
+          if (!tab.disabled) {
+            if (this.onChapterSelect) this.onChapterSelect(target);
+            else this.goTo(target);
+          }
         });
       });
 
@@ -257,7 +275,7 @@ window.TextbookComponents = (() => {
     }
 
     unlockAll() {
-      this.maxUnlocked = 3;
+      this.maxUnlocked = 4;
       this.chapterTabs.forEach((tab) => { tab.disabled = false; });
       this.syncUI();
     }
@@ -405,6 +423,7 @@ window.TextbookComponents = (() => {
       this.nextBtn.disabled = !canNext;
       if (this.cornerPrev) this.cornerPrev.hidden = !canPrev;
       if (this.cornerNext) this.cornerNext.hidden = !canNext;
+      this.onAfterChange(this.current);
     }
   }
 
@@ -521,7 +540,7 @@ window.TextbookComponents = (() => {
         if (xhr.status >= 200 && xhr.status < 300 && data.text) {
           this.progressFill.style.width = "100%";
           this.statusEl.textContent = data.truncated
-            ? `Extracted ${data.words} words (trimmed to fit 4,000 characters)`
+            ? `Extracted ${data.words} words (trimmed to fit 30,000 characters)`
             : `Extracted ${data.words} words cleanly via ${data.method}`;
           this.onExtracted(data);
         } else {
@@ -646,13 +665,14 @@ window.TextbookComponents = (() => {
   }
 
   class BookOutputPage {
-    constructor({ onToast, onChime, onPerfectScore, onJumpRap, onNotesComplete, onQuizComplete }) {
+    constructor({ onToast, onChime, onPerfectScore, onJumpRap, onNotesComplete, onQuizComplete, onReviewStudy }) {
       this.onToast = onToast || (() => {});
       this.onChime = onChime || (() => {});
       this.onPerfectScore = onPerfectScore || (() => {});
       this.onJumpRap = onJumpRap || (() => {});
       this.onNotesComplete = onNotesComplete || (() => {});
       this.onQuizComplete = onQuizComplete || (() => {});
+      this.onReviewStudy = onReviewStudy || (() => {});
       this.checkedNotes = new Set();
       this.answered = 0;
       this.correct = 0;
@@ -985,7 +1005,23 @@ window.TextbookComponents = (() => {
         this.renderQuiz(quiz, this.quizMeta);
       });
 
-      scoreEl.append(num, title, sub, retry);
+      const btnRow = document.createElement("div");
+      btnRow.style.display = "flex";
+      btnRow.style.flexWrap = "wrap";
+      btnRow.style.gap = "8px";
+      btnRow.style.justifyContent = "center";
+      btnRow.appendChild(retry);
+
+      if (this.correct < total) {
+        const review = document.createElement("button");
+        review.type = "button";
+        review.className = "btn-outline btn-sm";
+        review.textContent = "Review Weak Topics → Study Book";
+        review.addEventListener("click", () => this.onReviewStudy());
+        btnRow.appendChild(review);
+      }
+
+      scoreEl.append(num, title, sub, btnRow);
       scoreEl.hidden = false;
 
       const isPerfect = this.correct === total;

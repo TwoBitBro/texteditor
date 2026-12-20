@@ -1,22 +1,28 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Your Knowledge, One Page at a Time. Turn textbooks, PDFs, images, and stories into an interactive 3D multilingual book with AI summaries, rap beats, and quizzes.">
-  <title>Textbook Helper AI — Your Knowledge, One Page at a Time</title>
+  <title>Textbook Helper — Your Knowledge, One Page at a Time</title>
   <script>
     (function () {
       try {
+        if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+        if (window.location.hash && ["#showcase", "#bookWorkspace", "#nineLibrary", "#learningResources"].indexOf(window.location.hash) !== -1) {
+          history.replaceState(null, "", window.location.pathname + window.location.search);
+        }
+        window.scrollTo(0, 0);
         var saved = localStorage.getItem("th-theme");
-        var theme = saved === "light" || saved === "dark" ? saved : "dark";
+        var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        var theme = saved === "light" || saved === "dark" ? saved : (prefersDark ? "dark" : "light");
         document.documentElement.setAttribute("data-theme", theme);
       } catch (_) {}
     })();
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Hind+Siliguri:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
@@ -152,42 +158,50 @@
       <div class="hero-copy reveal">
         <div class="hero-kicker">
           <span class="kicker-gem" aria-hidden="true"></span>
-          <span>Interactive 3D Knowledge Library</span>
+          <span>Interactive Knowledge Library</span>
         </div>
 
         <h1 class="hero-title">
           Your Knowledge,<br>
-          <span class="gold-text">One Page at a Time.</span>
+          <span class="hero-coral">One Page</span> at a Time<span class="hero-teal-dot">.</span>
         </h1>
 
         <p class="hero-subtitle">
-          Turn textbooks, stories and documents into knowledge you can understand.
+          Turn complicated textbooks into clear explanations, organised notes, multilingual learning material and interactive practice — all inside your own AI-powered library.
         </p>
 
         <div class="hero-actions">
-          <button type="button" id="btnOpenBook" class="btn-gold">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z"></path>
-              <path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z"></path>
-            </svg>
-            <span>Open Your Book</span>
-          </button>
-
-          <button type="button" id="btnUploadDoc" class="btn-outline">
+          <button type="button" id="btnUploadDoc" class="btn-gold">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
               <polyline points="17 8 12 3 7 8"></polyline>
               <line x1="12" y1="3" x2="12" y2="15"></line>
             </svg>
-            <span>Upload a Document</span>
+            <span>Upload Your Documents</span>
+          </button>
+
+          <button type="button" id="btnOpenBook" class="btn-outline">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z"></path>
+            </svg>
+            <span>Summarise</span>
           </button>
 
           <button type="button" id="btnStartLearning" class="btn-ghost-link">
-            <span>Start Learning</span>
+            <span>Enter Library</span>
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <line x1="5" y1="12" x2="19" y2="12"></line>
               <polyline points="12 5 19 12 12 19"></polyline>
             </svg>
+          </button>
+        </div>
+
+        <div class="judge-demo-bar">
+          <button type="button" id="btnJudgeDemo" class="judge-demo-pill">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="5 3 19 12 5 21 5 3"></polygon>
+            </svg>
+            <span>Try Prepared Demo</span>
           </button>
         </div>
 
@@ -257,6 +271,118 @@
           </button>
         </div>
         <p class="stage-caption">Move your cursor to tilt · Click the cover to open</p>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         1B. STORYTELLING — PROBLEMS, SOLUTIONS & HOW IT WORKS
+         ========================================================= -->
+    <section class="story-section" id="problems">
+      <div class="section-heading">
+        <span class="section-kicker">Why Students Struggle</span>
+        <h2>Six Everyday Barriers — Solved Inside One Library</h2>
+        <p>Dense textbooks weren't built for how real students revise. Textbook Helper AI turns passive pages into nine living study books.</p>
+      </div>
+
+      <div class="problem-grid">
+        <article class="prob-card">
+          <span class="prob-num mono">01</span>
+          <h3>Difficult Paragraphs</h3>
+          <p class="prob-issue">Heavy academic sentences slow down understanding.</p>
+          <p class="prob-fix"><strong>Solved:</strong> Clear everyday explanations and concise chapter summaries grounded in your exact upload.</p>
+        </article>
+        <article class="prob-card">
+          <span class="prob-num mono">02</span>
+          <h3>Long Chapters</h3>
+          <p class="prob-issue">Revising pages of raw notes takes hours before exams.</p>
+          <p class="prob-fix"><strong>Solved:</strong> Instant structured Study Book notes, formulas, dates, and downloadable revision sheets.</p>
+        </article>
+        <article class="prob-card">
+          <span class="prob-num mono">03</span>
+          <h3>Language Barriers</h3>
+          <p class="prob-issue">English textbooks don't match every student's comfort language.</p>
+          <p class="prob-fix"><strong>Solved:</strong> Auto-detects input language and opens dedicated books in English, Hindi, Bangla, Hinglish &amp; Benglish.</p>
+        </article>
+        <article class="prob-card">
+          <span class="prob-num mono">04</span>
+          <h3>Tricky Diagrams</h3>
+          <p class="prob-issue">Text-only summaries lose visual context for science and history.</p>
+          <p class="prob-fix"><strong>Solved:</strong> Verified educational visuals embedded directly beside the exact topic they explain.</p>
+        </article>
+        <article class="prob-card">
+          <span class="prob-num mono">05</span>
+          <h3>Scattered Concepts</h3>
+          <p class="prob-issue">Videos, notes, and board papers live across ten tabs.</p>
+          <p class="prob-fix"><strong>Solved:</strong> Pairs your document with curated learning portals, official PYQ archives, and Ask This Book Q&amp;A.</p>
+        </article>
+        <article class="prob-card">
+          <span class="prob-num mono">06</span>
+          <h3>Weak Revision</h3>
+          <p class="prob-issue">Re-reading passively fades fast before test day.</p>
+          <p class="prob-fix"><strong>Solved:</strong> Adaptive 5–20Q Quiz Book with instant explanations plus a catchy AI Rap &amp; beat studio.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         1C. THE NINE-BOOK 3D PHYSICAL LIBRARY (THREE.JS + FALLBACK)
+         ========================================================= -->
+    <section class="nine-lib-section" id="nineLibrary">
+      <div class="section-heading">
+        <span class="section-kicker">Your Personal AI Shelf</span>
+        <h2>The Nine-Book 3D Library</h2>
+        <p>Nine distinct physical books stacked naturally on your desk. Click any book to pull it from the pile — or click a landing action above to watch them drop in with real gravity.</p>
+      </div>
+
+      <div class="three-lib-wrap">
+        <div id="threeLibraryStage" class="three-library-stage" aria-label="Interactive 3D pile of nine physical textbooks"></div>
+        <div id="threeTooltip" class="three-tooltip" hidden role="tooltip"></div>
+        <div id="threeFallbackMsg" class="three-fallback-msg" hidden>3D WebGL unavailable on this device — use the interactive 9-book shelf below.</div>
+      </div>
+
+      <!-- Accessible 9-book quick selector synced with the 3D pile -->
+      <div class="nine-shelf" id="nineShelf" aria-label="Select one of nine books">
+        <button type="button" class="shelf-book" data-book="main" style="--bc:#5d242a"><span>I</span><strong>Main Book</strong><small>Upload / Source</small></button>
+        <button type="button" class="shelf-book" data-book="english" style="--bc:#1f325e"><span>II</span><strong>English</strong><small>Clear Edition</small></button>
+        <button type="button" class="shelf-book" data-book="hindi" style="--bc:#8f3f27"><span>III</span><strong>Hindi</strong><small>हिन्दी संस्करण</small></button>
+        <button type="button" class="shelf-book" data-book="bangla" style="--bc:#1b4d3e"><span>IV</span><strong>Bangla</strong><small>বাংলা সংস্করণ</small></button>
+        <button type="button" class="shelf-book" data-book="hinglish" style="--bc:#4c2a54"><span>V</span><strong>Hinglish</strong><small>Student Mix</small></button>
+        <button type="button" class="shelf-book" data-book="benglish" style="--bc:#1c4d5c"><span>VI</span><strong>Benglish</strong><small>Roman Bangla</small></button>
+        <button type="button" class="shelf-book" data-book="study" style="--bc:#7a531a"><span>VII</span><strong>Study Book</strong><small>Notes &amp; Q&amp;A</small></button>
+        <button type="button" class="shelf-book" data-book="quiz" style="--bc:#6b2241"><span>VIII</span><strong>Quiz Book</strong><small>5–20Q Practice</small></button>
+        <button type="button" class="shelf-book" data-book="rap" style="--bc:#291b47"><span>IX</span><strong>AI Rap Book</strong><small>Lyrics &amp; Beat</small></button>
+        <button type="button" class="shelf-book" data-book="words" style="--bc:#5c4a26"><span>X</span><strong>Word Bank</strong><small>Translations</small></button>
+      </div>
+
+      <div class="lib-controls-bar">
+        <button type="button" id="replayDropBtn" class="btn-outline btn-sm">↻ Replay 9-Book Drop</button>
+        <div id="docHistoryBar" class="history-bar" hidden>
+          <span class="hb-label">Recent Chapters:</span>
+          <div id="docHistoryList" class="hb-list"></div>
+        </div>
+      </div>
+
+      <!-- Personal Learning Dashboard & Milestones (Real local progress, zero fake stats) -->
+      <div class="learning-dashboard" id="learningDashboard" aria-label="Your learning progress">
+        <div class="ld-metrics">
+          <div class="ld-stat">
+            <span class="ld-val mono" id="statChapters">0</span>
+            <span class="ld-label">Chapters Explored</span>
+          </div>
+          <div class="ld-stat">
+            <span class="ld-val mono" id="statWords">0</span>
+            <span class="ld-label">Words Collected</span>
+          </div>
+          <div class="ld-stat">
+            <span class="ld-val mono" id="statQuizBest">—</span>
+            <span class="ld-label">Best Quiz Score</span>
+          </div>
+          <div class="ld-stat">
+            <span class="ld-val mono" id="statStreak">0 days</span>
+            <span class="ld-label">Study Streak</span>
+          </div>
+        </div>
+        <div class="ld-milestones" id="milestoneRow" aria-label="Learning milestones"></div>
       </div>
     </section>
 
@@ -381,6 +507,7 @@
         </div>
 
         <div class="workspace-top-actions">
+          <span class="active-volume-pill" id="activeVolumeBadge">Vol. I · Main Book</span>
           <span class="desk-flow-pill" id="deskFlowStatus">Upload → Transform → Read</span>
           <button type="button" id="toggleCoverBtn" class="btn-outline btn-sm">
             <span id="toggleCoverLabel">Open Book</span>
@@ -431,6 +558,11 @@
             <button type="button" class="chapter-tab ch-ribbon" role="tab" aria-selected="false" data-spread="3" disabled title="Chapter IV · Memory Quiz">
               <span class="ch-num">IV</span>
               <span class="lr-label">Quiz</span>
+              <span class="ch-status" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="chapter-tab ch-ribbon" role="tab" aria-selected="false" data-spread="4" disabled title="Chapter V · Translation Word Bank">
+              <span class="ch-num">V</span>
+              <span class="lr-label">Words</span>
               <span class="ch-status" aria-hidden="true"></span>
             </button>
           </aside>
@@ -544,7 +676,7 @@
                   </div>
 
                   <div class="manuscript-editor" id="editorWrap">
-                    <textarea id="paragraph" rows="6" maxlength="8000" placeholder="Paste a textbook paragraph, story, or notes here… (press Ctrl + Enter to transform)"></textarea>
+                    <textarea id="paragraph" rows="6" maxlength="30000" placeholder="Paste a textbook paragraph, story, or full chapter here… (press Ctrl + Enter to transform)"></textarea>
                     <div class="word-meter-track" aria-hidden="true">
                       <div class="word-meter-fill" id="wordMeter"></div>
                     </div>
@@ -553,7 +685,7 @@
                   <div class="editor-stats">
                     <span id="count" class="stat-pill mono">0 words</span>
                     <span id="wordGoal" class="stat-goal">25 min to transform</span>
-                    <span id="charCount" class="stat-char mono">0 / 8000</span>
+                    <span id="charCount" class="stat-char mono">0 / 30000</span>
                   </div>
 
                   <!-- Automatic Input Language Detection Banner -->
@@ -640,6 +772,9 @@
                     Your submitted textbook passage will appear here after transformation.
                   </div>
 
+                  <!-- Document-Grounded Visual Intelligence (Embedded right beside the topic!) -->
+                  <div class="inline-visuals" id="inlineVisuals" hidden></div>
+
                   <div class="concepts-block">
                     <div class="heading-stack">
                       <h4 class="mini-heading">Key Concepts &amp; Terms</h4>
@@ -695,6 +830,16 @@
 
                   <div class="folio-bar-track" aria-hidden="true">
                     <div class="folio-bar-fill" id="notesBar"></div>
+                  </div>
+
+                  <!-- Source-Grounded "Ask This Book" Mini Q&A Tutor -->
+                  <div class="ask-book-box">
+                    <span class="mini-heading">Ask This Book</span>
+                    <div class="ask-row">
+                      <input type="text" id="askBookInput" maxlength="300" placeholder="Ask a question strictly from this chapter…">
+                      <button type="button" id="askBookBtn" class="qp-btn qp-btn-lg qp-btn-next">Ask</button>
+                    </div>
+                    <div id="askBookAnswer" class="ask-answer" hidden></div>
                   </div>
 
                   <div class="next-prompt">
@@ -898,6 +1043,63 @@
               </article>
             </div>
 
+            <!-- ===================================================
+                 SPREAD 4 — TRANSLATION (PDF Word Bank in Selected Language)
+                 =================================================== -->
+            <div class="book-spread" data-spread="4" id="spreadTranslation">
+              <!-- LEFT PAGE: Searchable Vocabulary Entries (1–5) -->
+              <article class="book-page page-left parchment-page glossary-page-clean" aria-label="PDF vocabulary translations left page">
+                <header class="page-header">
+                  <span class="chapter-mark" id="transChapterMark">CHAPTER V · TRANSLATION</span>
+                  <span class="mastery-pill mono" id="transLangBadge">ENGLISH</span>
+                </header>
+
+                <div class="page-body glossary-page-body">
+                  <div class="summary-head">
+                    <div class="heading-stack">
+                      <h3 class="page-heading">Translation</h3>
+                      <span class="sub-header">Key PDF words (basic filler words excluded)</span>
+                    </div>
+                    <button type="button" id="transRefreshBtn" class="page-copy" title="Refresh word translations">
+                      <span>↻</span>
+                    </button>
+                  </div>
+
+                  <div class="glossary-search-row">
+                    <input type="text" id="transSearchInput" maxlength="60" placeholder="Filter words or meanings…">
+                  </div>
+
+                  <p class="res-notice" id="transStatusNotice" hidden></p>
+                  <div class="glossary-list" id="transBodyLeft"></div>
+                </div>
+
+                <footer class="page-footer quiz-footer-nav">
+                  <button type="button" id="transPrevBtn" class="qp-btn qp-btn-lg" disabled>‹ Prev</button>
+                  <span id="transPageLabel" class="mono qp-status">Words 0–0 of 0</span>
+                  <span class="qp-folio">p. 9</span>
+                </footer>
+              </article>
+
+              <!-- RIGHT PAGE: Vocabulary Entries (6–10) + Save List -->
+              <article class="book-page page-right parchment-page glossary-page-clean" aria-label="PDF vocabulary translations right page">
+                <header class="page-header">
+                  <span class="chapter-mark" id="transRightMark">WORD BANK</span>
+                  <button type="button" id="transDownloadBtn" class="page-copy" title="Download word bank (.txt)">
+                    <span>Save .txt</span>
+                  </button>
+                </header>
+
+                <div class="page-body glossary-page-body">
+                  <div class="glossary-list" id="transBodyRight"></div>
+                </div>
+
+                <footer class="page-footer quiz-footer-nav">
+                  <span class="qp-folio">p. 10</span>
+                  <button type="button" id="transNextBtn" class="qp-btn qp-btn-lg qp-btn-next" disabled>Next ›</button>
+                </footer>
+              </article>
+            </div>
+
             <!-- Open-Book Continuous Full-Page Riffle Overlay (keeps the book WIDE OPEN during AI processing!) -->
             <div class="open-riffle-overlay" id="openRiffleOverlay" aria-hidden="true">
               <div class="or-glow-sweep"></div>
@@ -1025,87 +1227,124 @@
         <div class="video-grid" id="videoGrid"></div>
       </div>
 
-      <!-- Previous Year Questions (Optional Exam Prep) -->
-      <div class="res-panel" id="pyqSection">
+      <!-- Plain Full-Width Practice Quiz Sheet (duplicate of the Quiz Book WITHOUT the book interface!) -->
+      <div class="res-panel" id="plainQuizPanel">
         <div class="res-head">
           <div>
-            <span class="section-kicker">Optional Exam Preparation</span>
-            <h2>Previous Year Questions (PYQs)</h2>
-            <p class="res-sub">Verified official board archives kept strictly separate from AI-generated exam-style practice questions.</p>
+            <span class="section-kicker">Plain Practice Mode</span>
+            <h2>Practice Questions (Full Sheet)</h2>
+            <p class="res-sub">A clean, flat copy of your Quiz Book — answer all questions on one open sheet without turning pages.</p>
+          </div>
+          <div class="pq-head-controls">
+            <span class="mastery-pill mono" id="plainQuizProgress">0 / 0 answered</span>
+            <div class="qt-pills" id="plainQuizCountGroup" role="radiogroup" aria-label="Plain quiz question count">
+              <button type="button" class="qt-pill active" data-pq-count="5">5Q</button>
+              <button type="button" class="qt-pill" data-pq-count="10">10Q</button>
+              <button type="button" class="qt-pill" data-pq-count="15">15Q</button>
+              <button type="button" class="qt-pill" data-pq-count="20">20Q</button>
+            </div>
+            <button type="button" id="plainQuizRefreshBtn" class="btn-outline btn-sm">↻ Refresh</button>
           </div>
         </div>
 
-        <div class="pyq-controls">
-          <label class="pyq-field">
-            <span>Board / Exam</span>
-            <select id="pyqExam">
-              <option value="CBSE">CBSE</option>
-              <option value="ICSE">ICSE / ISC</option>
-              <option value="WBBSE">WBBSE (Madhyamik)</option>
-              <option value="WBCHSE">WBCHSE (HS)</option>
-              <option value="JEE">JEE</option>
-              <option value="NEET">NEET</option>
-            </select>
-          </label>
-          <label class="pyq-field">
-            <span>Academic Level</span>
-            <select id="pyqLevel">
-              <option value="Class 9-10">Class 9–10</option>
-              <option value="Class 11">Class 11</option>
-              <option value="Class 12" selected>Class 12</option>
-              <option value="Competitive">Competitive</option>
-            </select>
-          </label>
-          <label class="pyq-field">
-            <span>Year Period</span>
-            <select id="pyqPeriod">
-              <option value="3">Last 3 years</option>
-              <option value="5" selected>Last 5 years</option>
-              <option value="10">Last 10 years</option>
-              <option value="all">All available years</option>
-            </select>
-          </label>
-          <label class="pyq-check">
-            <input type="checkbox" id="pyqIncludeAnswers" checked>
-            <span>Include answers</span>
-          </label>
-          <button type="button" id="loadPyqBtn" class="btn-gold btn-sm">Find Exam Questions</button>
+        <p class="res-notice" id="plainQuizNotice" hidden></p>
+        <div class="pq-progress-track" aria-hidden="true">
+          <div class="pq-progress-fill" id="plainQuizBar"></div>
         </div>
 
-        <p class="page-alert" id="pyqError" role="alert" hidden></p>
+        <div class="pq-grid" id="plainQuizGrid"></div>
+        <div class="pq-score-card" id="plainQuizScore" hidden></div>
 
-        <div id="pyqResults" hidden>
-          <!-- CATEGORY A: Strictly Verified PYQs & Official Archives -->
-          <div class="pyq-group">
-            <div class="pyq-group-head">
-              <span class="badge-verified">A · VERIFIED OFFICIAL SOURCES</span>
-              <h3 id="pyqVerifiedTitle">Verified PYQs &amp; Official Board Archives</h3>
+        <!-- Optional collapsible archive / similar internet question research -->
+        <details class="pyq-accordion" id="pyqSection">
+          <summary class="pyq-accordion-sum">Optional: Search Official Board Archives &amp; Similar Internet Questions</summary>
+          <div class="pyq-accordion-body">
+            <div class="pyq-controls">
+              <label class="pyq-field">
+                <span>Board / Exam</span>
+                <select id="pyqExam">
+                  <option value="CBSE">CBSE</option>
+                  <option value="ICSE">ICSE / ISC</option>
+                  <option value="WBBSE">WBBSE (Madhyamik)</option>
+                  <option value="WBCHSE">WBCHSE (HS)</option>
+                  <option value="JEE">JEE</option>
+                  <option value="NEET">NEET</option>
+                </select>
+              </label>
+              <label class="pyq-field">
+                <span>Academic Level</span>
+                <select id="pyqLevel">
+                  <option value="Class 9-10">Class 9–10</option>
+                  <option value="Class 11">Class 11</option>
+                  <option value="Class 12" selected>Class 12</option>
+                  <option value="Competitive">Competitive</option>
+                </select>
+              </label>
+              <label class="pyq-field">
+                <span>Year Period</span>
+                <select id="pyqPeriod">
+                  <option value="3">Last 3 years</option>
+                  <option value="5" selected>Last 5 years</option>
+                  <option value="10">Last 10 years</option>
+                  <option value="all">All available years</option>
+                </select>
+              </label>
+              <label class="pyq-check">
+                <input type="checkbox" id="pyqIncludeAnswers" checked>
+                <span>Include answers</span>
+              </label>
+              <button type="button" id="loadPyqBtn" class="btn-gold btn-sm">Find Exam Questions</button>
             </div>
-            <p class="res-notice" id="pyqVerifiedNotice"></p>
-            <div class="archive-grid" id="pyqArchiveGrid"></div>
-            <h4 class="mini-sub-heading" id="pyqOnlineHeading" hidden>Content-Matched Online PYQ Searches</h4>
-            <div class="archive-grid" id="pyqOnlineGrid"></div>
-            <div id="pyqVerifiedList" class="pyq-list"></div>
-          </div>
 
-          <!-- CATEGORY B: Clearly Labeled AI-Generated Practice Questions -->
-          <div class="pyq-group pyq-group-ai">
-            <div class="pyq-group-head">
-              <span class="badge-ai-practice">B · AI-GENERATED PRACTICE — NOT AN ACTUAL PYQ</span>
-              <h3>Exam-Style Practice Questions</h3>
+            <p class="page-alert" id="pyqError" role="alert" hidden></p>
+
+            <div id="pyqResults" hidden>
+              <!-- CATEGORY A: Strictly Verified PYQs & Official Archives -->
+              <div class="pyq-group">
+                <div class="pyq-group-head">
+                  <span class="badge-verified">A · REAL SIMILAR QUESTIONS FROM THE INTERNET</span>
+                  <h3 id="pyqVerifiedTitle">Matched Online Questions &amp; Official Archives</h3>
+                </div>
+                <p class="res-notice" id="pyqVerifiedNotice"></p>
+                <h4 class="mini-sub-heading" id="pyqInternetHeading" hidden>Similar Topic Questions Found Online</h4>
+                <div class="inet-q-grid" id="pyqInternetList"></div>
+                <h4 class="mini-sub-heading">Official Board Question Archives</h4>
+                <div class="archive-grid" id="pyqArchiveGrid"></div>
+                <h4 class="mini-sub-heading" id="pyqOnlineHeading" hidden>Content-Matched Online PYQ Searches</h4>
+                <div class="archive-grid" id="pyqOnlineGrid"></div>
+                <div id="pyqVerifiedList" class="pyq-list"></div>
+              </div>
+
+              <!-- CATEGORY B: Clearly Labeled AI-Generated Practice Questions -->
+              <div class="pyq-group pyq-group-ai">
+                <div class="pyq-group-head">
+                  <span class="badge-ai-practice">B · AI-GENERATED PRACTICE — NOT AN ACTUAL PYQ</span>
+                  <h3>Exam-Style Practice Questions</h3>
+                </div>
+                <p class="res-disclaimer" id="pyqAiDisclaimer"></p>
+                <div class="pyq-tabs">
+                  <button type="button" class="pyq-tab active" data-pyq-tab="mcq">MCQ Practice</button>
+                  <button type="button" class="pyq-tab" data-pyq-tab="desc">Descriptive Questions</button>
+                </div>
+                <div id="pyqMcqList" class="pyq-list"></div>
+                <div id="pyqDescList" class="pyq-list" hidden></div>
+              </div>
             </div>
-            <p class="res-disclaimer" id="pyqAiDisclaimer"></p>
-            <div class="pyq-tabs">
-              <button type="button" class="pyq-tab active" data-pyq-tab="mcq">MCQ Practice</button>
-              <button type="button" class="pyq-tab" data-pyq-tab="desc">Descriptive Questions</button>
-            </div>
-            <div id="pyqMcqList" class="pyq-list"></div>
-            <div id="pyqDescList" class="pyq-list" hidden></div>
           </div>
-        </div>
+        </details>
       </div>
     </section>
   </main>
+
+  <!-- Final CTA -->
+  <section class="final-cta">
+    <h2>Ready to Turn Any Chapter Into Understanding?</h2>
+    <p>Open your personal 9-book AI library — works on desktop, tablet, and Android phones.</p>
+    <div class="hero-actions" style="justify-content:center;">
+      <button type="button" id="finalCtaUpload" class="btn-gold">Upload Your Documents</button>
+      <button type="button" id="finalCtaLibrary" class="btn-outline">Enter Library</button>
+    </div>
+  </section>
 
   <footer class="site-footer">
     <span>Built for the <strong>North Bengal AI Hackathon 2026</strong></span>
@@ -1115,13 +1354,19 @@
     <a href="{{ url_for('privacy') }}" class="footer-link">Privacy Policy</a>
   </footer>
 
+  <!-- Invisible-scroll zoom-in camera transition veil -->
+  <div id="zoomTransitionVeil" class="zoom-transition-veil" aria-hidden="true"></div>
+
   <!-- Toast notification -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
+  <!-- Three.js (vendored locally for zero-404 offline reliability; automatic CSS fallback if WebGL unavailable) -->
+  <script src="{{ url_for('static', filename='vendor/three.min.js') }}" defer></script>
   <!-- Modular, zero-build JS architecture -->
   <script src="{{ url_for('static', filename='js/particles.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/audio-engine.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/book-showcase.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/three-library.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/book-components.js') }}" defer></script>
   <script src="{{ url_for('static', filename='app.js') }}" defer></script>
 </body>
