@@ -979,6 +979,13 @@ def generate():
     }
 
     if not API_KEY:
+        if language != "English":
+            return jsonify({
+                "error": (
+                    f"{language} editions require Gemini AI. Add GEMINI_API_KEY to enable translated editions; "
+                    "offline demo mode supports English only."
+                )
+            }), 503
         try:
             result = validate(offline_generate(paragraph, quiz_count=actual_q))
         except (ValueError, KeyError, IndexError):

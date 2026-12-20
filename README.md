@@ -19,7 +19,7 @@ Upload a PDF, image, Word document (`.docx`), text file (`.txt`/`.md`/`.csv`), o
 | `GEMINI_MODEL` | Optional | Defaults to `gemini-3.5-flash-lite` (automatic fallback to `gemini-3.1-flash-lite` and `gemini-3.1-flash-lite-preview`). |
 | `YOUTUBE_API_KEY` | Optional | Enables live verified YouTube video cards in `/api/videos`. |
 
-*(Without `GEMINI_API_KEY`, the app still runs in offline demo mode for `.txt`/`.docx` extraction, word-based notes, dynamic quiz, and official links.)*
+*(Without `GEMINI_API_KEY`, the app still runs in offline demo mode for `.txt`/`.docx` extraction, English word-based notes, dynamic quiz, and official links. Translated editions, including Benglish, require `GEMINI_API_KEY`.)*
 
 ## Run Locally
 ```powershell

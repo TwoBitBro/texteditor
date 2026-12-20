@@ -19,6 +19,8 @@ r = post(); j = r.get_json(); print("offline", r.status_code, j["source"])
 assert r.status_code == 200 and len(j["rap"])==4 and len(j["notes"])==3 and len(j["quiz"])==3
 assert all(len(q["options"])==4 and q["options"][q["answer"]] for q in j["quiz"])
 print(json.dumps(j, indent=1)[:700])
+r = post(language="Benglish")
+assert r.status_code == 503 and "offline demo mode supports English only" in r.get_json()["error"]
 # 2b weird input must not crash
 for weird in ("word "*30, "a b c d e f g h i j k l m n o p q r s t u v w x y z", "Short one. "*15):
     assert post(paragraph=weird).status_code in (200,422), weird
@@ -26,11 +28,18 @@ print("weird input OK")
 # 3 AI mode with mocked Gemini (good reply)
 m.API_KEY = "fake"; m.call_gemini = lambda p: good
 j = post().get_json(); assert j["source"]=="gemini" and j["notes"][0]=="x"; print("mock good OK")
+seen_prompts = []
+m.call_gemini = lambda p: (seen_prompts.append(p) or good)
+j = post(language="Benglish").get_json()
+assert j["source"] == "gemini" and "all quiz questions, options, and explanations" in seen_prompts[0]
 # 4 AI breaks format twice -> clean 502
 bad = dict(good, rap=["only one"]); m.call_gemini = lambda p: bad
 r = post(); assert r.status_code==502 and "error" in r.get_json(); print("mock bad -> 502 OK")
 # 5 prompt contains subject/language/paragraph
 p = m.build_prompt(P,"Biology","Bengali"); assert "Bengali script" in p and "Biology" in p and "Bastille" in p
+benglish_prompt = m.build_prompt(P,"History","Benglish")
+assert "all quiz questions, options, and explanations" in benglish_prompt
+assert "all the other learner-facing content in Benglish" in benglish_prompt
 # 6 key never in HTML/JS served
 m.API_KEY = "SECRET123"
 for path in ("/", "/static/app.js"):
