@@ -1,4 +1,4 @@
-import json, app as m
+import base64, json, app as m
 c = m.app.test_client()
 P = ("The French Revolution began in 1789 after years of financial crisis and unfair taxes. The Third Estate paid most taxes "
      "while the clergy and nobility paid very little. Bad harvests raised bread prices and Enlightenment ideas spread. "
@@ -40,6 +40,42 @@ p = m.build_prompt(P,"Biology","Bengali"); assert "Bengali script" in p and "Bio
 benglish_prompt = m.build_prompt(P,"History","Benglish")
 assert "all quiz questions, options, and explanations" in benglish_prompt
 assert "all the other learner-facing content in Benglish" in benglish_prompt
+# 5b language and register rewrite
+m.API_KEY = ""
+r = c.post("/api/rewrite", json={"text": "Good morning.", "language": "Hindi", "style": "polite"})
+assert r.status_code == 503 and "Gemini API key" in r.get_json()["error"]
+m.API_KEY = "fake"
+m.call_gemini = lambda prompt, **kwargs: {"text": "कृपया फ़ाइल भेजें।"}
+r = c.post("/api/rewrite", json={"text": "Please send the file.", "language": "Hindi", "style": "polite"})
+assert r.status_code == 200 and r.get_json()["text"] == "कृपया फ़ाइल भेजें।"
+assert r.get_json()["language"] == "Hindi" and r.get_json()["style"] == "polite"
+assert c.post("/api/rewrite", json={"text": "Hi", "language": "French"}).status_code == 400
+assert c.post("/api/rewrite", json={"text": "x" * (m.MAX_REWRITE_CHARS + 1)}).status_code == 400
+m.call_gemini = m._REAL_CALL_GEMINI
+# 5c Gemini TTS returns styled audio and identifies its provider
+m._TTS_CACHE.clear()
+speech_request = {}
+speech_bytes = b"RIFF-test-audio"
+class FakeSpeechResponse:
+    def raise_for_status(self): pass
+    def json(self):
+        return {"steps": [{"type": "model_output", "content": [{
+            "type": "audio", "data": base64.b64encode(speech_bytes).decode("ascii")
+        }]}]}
+original_post = m.requests.post
+def fake_speech_post(url, **kwargs):
+    speech_request["url"] = url
+    speech_request["body"] = kwargs["json"]
+    return FakeSpeechResponse()
+m.requests.post = fake_speech_post
+try:
+    r = c.post("/api/tts", json={"text": "Learn with joy!", "lang": "en"})
+finally:
+    m.requests.post = original_post
+assert r.status_code == 200 and r.data == speech_bytes and r.mimetype == "audio/wav"
+assert r.headers["X-Voice-Provider"] == "gemini"
+assert speech_request["url"].endswith("/v1beta/interactions")
+assert "human-sounding spoken-word rap" in speech_request["body"]["input"][0]["content"][0]["annotations"][0]["style"]
 # 6 key never in HTML/JS served
 m.API_KEY = "SECRET123"
 for path in ("/", "/static/app.js"):

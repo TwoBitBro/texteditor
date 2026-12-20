@@ -1785,6 +1785,29 @@ main {
   color: rgba(245, 212, 138, 0.66);
 }
 
+.page-sticker {
+  position: absolute;
+  z-index: 2;
+  top: 48%;
+  width: 27px;
+  height: 27px;
+  display: grid;
+  place-items: center;
+  border: 2px solid rgba(255, 255, 255, 0.88);
+  border-radius: 48% 42% 50% 40%;
+  background: linear-gradient(145deg, #fff0a8, #ffca8a);
+  box-shadow: 0 2px 7px rgba(41, 26, 12, 0.22);
+  font-size: 15px;
+  line-height: 1;
+  transform: rotate(-10deg);
+  pointer-events: none;
+  user-select: none;
+}
+.page-left .page-sticker { right: 4px; }
+.page-right .page-sticker { left: 4px; }
+.sticker-mic { background: linear-gradient(145deg, #ffc4d8, #ff8ea8); transform: rotate(9deg); }
+.sticker-headphones { background: linear-gradient(145deg, #bff5e7, #8ad8d0); transform: rotate(-7deg); }
+
 .page-header-actions {
   display: inline-flex;
   align-items: center;
@@ -2367,8 +2390,125 @@ main {
   background: #17142b;
   color: #fff4da;
 }
+
+.tone-open-btn {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid rgba(110, 82, 42, 0.24);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.56);
+  color: #3d2e19;
+  cursor: pointer;
+  text-align: left;
+}
+.tone-open-btn span { font-size: 0.82rem; font-weight: 800; }
+.tone-open-btn small { color: #74654f; font-size: 0.69rem; }
+.tone-open-btn:hover { border-color: rgba(151, 105, 28, 0.5); background: #fffaf0; }
+.tone-dialog {
+  width: min(590px, calc(100vw - 32px));
+  max-height: min(90vh, 760px);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid rgba(110, 82, 42, 0.34);
+  border-radius: 18px;
+  background: linear-gradient(180deg, #fffdf7, #f3ead8);
+  color: #33291c;
+  box-shadow: 0 24px 80px rgba(11, 12, 20, 0.35);
+}
+.tone-dialog[open] { display: flex; flex-direction: column; }
+.tone-dialog::backdrop { background: rgba(13, 16, 27, 0.68); backdrop-filter: blur(4px); }
+.tone-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 22px 14px;
+  border-bottom: 1px solid rgba(110, 82, 42, 0.16);
+}
+.tone-dialog-kicker {
+  margin: 0 0 3px;
+  color: #8a641f;
+  font-family: var(--font-mono);
+  font-size: 0.63rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+.tone-dialog-head h2 { margin: 0; color: #302416; font-family: var(--font-serif); font-size: 1.35rem; }
+.tone-close-btn {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  border: 1px solid rgba(110, 82, 42, 0.18);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.72);
+  color: #4a3a26;
+  font-size: 1.35rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.tone-studio-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 22px 20px;
+  overflow-y: auto;
+}
+.tone-help { margin: 0; color: #6a5943; font-size: 0.74rem; line-height: 1.4; }
+.tone-studio-body > label,
+.tone-options label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: #51422e;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.tone-dialog textarea,
+.tone-dialog select {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 9px;
+  border: 1px solid rgba(110, 82, 42, 0.24);
+  border-radius: 8px;
+  background: #fffdf7;
+  color: #33291c;
+  font: inherit;
+  font-size: 0.78rem;
+}
+.tone-dialog textarea { min-height: 76px; resize: vertical; }
+.tone-dialog textarea:focus,
+.tone-dialog select:focus { outline: 2px solid rgba(151, 105, 28, 0.38); outline-offset: 1px; }
+.tone-options { display: grid; grid-template-columns: 1fr 1.35fr; gap: 8px; }
+.tone-actions,
+.tone-result-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tone-actions .btn-sm,
+.tone-result-row .btn-sm { min-height: 32px; padding: 6px 10px; font-size: 0.72rem; }
+.tone-result-row p { margin: 0; color: #71634e; font-size: 0.7rem; }
+.tone-result-row p.is-error { color: #ad2946; }
+.tone-rewrite-btn:disabled { opacity: 0.65; cursor: wait; }
+
 @media (max-width: 560px) {
   .studio-mix-row { grid-template-columns: 1fr; }
+  .tone-options { grid-template-columns: 1fr; }
+  .tone-open-btn small { display: none; }
+  .tone-dialog-head { padding: 16px 16px 12px; }
+  .tone-studio-body { padding: 12px 16px 16px; }
+}
+@media (max-width: 960px) {
+  .page-sticker {
+    display: grid;
+    width: 16px;
+    height: 16px;
+    border-width: 1px;
+    font-size: 10px;
+  }
+  .page-left .page-sticker { right: 0; }
+  .page-right .page-sticker { left: 0; }
 }
 
 /* ---------- Spread 3: Memory Quiz Folio (Zero-scroll, 1 crisp question per page!) ---------- */

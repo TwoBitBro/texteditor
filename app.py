@@ -31,6 +31,7 @@ app = Flask(__name__)
 API_KEY = os.getenv("GEMINI_API_KEY", "").strip().strip('"').strip("'")
 YOUTUBE_API_KEY = os.getenv("YOUTUBE_API_KEY", "").strip().strip('"').strip("'")
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip().strip('"').strip("'") or "gemini-3.5-flash-lite"
+GEMINI_TTS_MODEL = os.getenv("GEMINI_TTS_MODEL", "gemini-3.8-flash-tts").strip().strip('"').strip("'") or "gemini-3.8-flash-tts"
 FALLBACK_MODELS = []
 for _m in (MODEL, "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.1-flash-lite-preview"):
     if _m and _m not in FALLBACK_MODELS:
@@ -82,9 +83,12 @@ def _friendly_gemini_error(exc, context="generate"):
 
 SUBJECTS = {"Auto", "History", "Economics", "Biology"}
 LANGUAGES = {"English", "Bengali", "Hindi", "Hinglish", "Benglish"}
+REWRITE_LANGUAGES = {"English", "Bengali", "Hindi"}
+REWRITE_STYLES = {"basic", "polite", "professional"}
 QUIZ_CHOICES = (5, 10, 15, 20)
 MIN_WORDS = 25
 MAX_CHARS = 30000  # Supports full textbook chapters & short stories (~5,000 words) without truncating endings
+MAX_REWRITE_CHARS = 6000
 MAX_UPLOAD_BYTES = 6 * 1024 * 1024  # 6 MB safety limit
 
 SUPPORTED_EXAMS = {
@@ -857,17 +861,119 @@ def detect_language_route():
     return jsonify({"detection": detection, "quiz_capacity": capacity})
 
 
+@app.route("/api/rewrite", methods=["POST"])
+def rewrite_text():
+    """Translate or adjust the register of a short passage in English, Bengali, or Hindi."""
+    payload = request.get_json(silent=True) or {}
+    text = str(payload.get("text", "")).strip()
+    language = str(payload.get("language", "English")).strip()
+    style = str(payload.get("style", "polite")).strip().lower()
+
+    if not text:
+        return jsonify({"error": "Enter text to rewrite."}), 400
+    if len(text) > MAX_REWRITE_CHARS:
+        return jsonify({"error": f"Keep the text under {MAX_REWRITE_CHARS} characters."}), 400
+    if language not in REWRITE_LANGUAGES:
+        return jsonify({"error": "Choose English, Bengali, or Hindi as the output language."}), 400
+    if style not in REWRITE_STYLES:
+        return jsonify({"error": "Choose basic, polite, or professional style."}), 400
+    if not API_KEY:
+        return jsonify({"error": "AI rewriting needs a Gemini API key. Add one to enable this feature."}), 503
+
+    style_instructions = {
+        "basic": "Use simple, common words and short sentences that are easy for a student to understand.",
+        "polite": "Use warm, courteous, respectful wording that sounds natural rather than overly formal.",
+        "professional": "Use polished, precise, professional wording with an appropriately formal register.",
+    }
+    script_instructions = {
+        "English": "Use natural English.",
+        "Bengali": "Use natural contemporary Bengali written in Bengali script.",
+        "Hindi": "Use natural contemporary Hindi written in Devanagari script.",
+    }
+    prompt = f"""You are a careful multilingual editor. Rewrite the text below in {language}, using the {style} style.
+{script_instructions[language]} {style_instructions[style]}
+The input may be English, Bengali, or Hindi; translate it when needed. Preserve the full meaning, intent, names, facts, and important nuance. Do not add information, commentary, a greeting, or a language label. Return only the rewritten text, with no quotation marks or Markdown.
+
+Text to rewrite:
+\"\"\"{text}\"\"\""""
+    schema = {
+        "type": "OBJECT",
+        "properties": {"text": {"type": "STRING"}},
+        "required": ["text"],
+    }
+
+    try:
+        result = _call_gemini_compat(prompt, schema=schema, temperature=0.25, timeout=30)
+        rewritten = str(result.get("text", "")).strip() if isinstance(result, dict) else ""
+        if not rewritten:
+            raise ValueError("Gemini returned an empty rewrite.")
+        return jsonify({"text": rewritten, "language": language, "style": style, "source": "gemini"})
+    except requests.HTTPError as e:
+        message, status = _friendly_gemini_error(e, context="rewrite")
+        return jsonify({"error": message}), status
+    except Exception as e:
+        app.logger.error("Text rewrite failed: %s", e)
+        return jsonify({"error": "Could not rewrite this text right now. Please try again."}), 502
+
+
 # Small in-memory LRU cache so replaying any rap verse is instant
 _TTS_CACHE = collections.OrderedDict()
 _TTS_CACHE_MAX = 32
 _TTS_ALLOWED_LANGS = {"bn", "hi", "en"}
 
 
+def _synthesize_gemini_tts(text, lang):
+    """Generate an expressive rap clip using Gemini's controllable speech model."""
+    language = {"bn": "Bengali", "hi": "Hindi", "en": "English"}[lang]
+    body = {
+        "model": GEMINI_TTS_MODEL,
+        "input": [{
+            "type": "user_input",
+            "content": [{
+                "type": "text",
+                "text": text,
+                "annotations": [{
+                    "type": "speech_metadata",
+                    "style": (
+                        f"Perform this {language} text as an expressive, human-sounding spoken-word rap. "
+                        "Use warm conversational delivery, natural pitch variation, clear diction, rhythmic "
+                        "emphasis on the rhyme words, and brief natural pauses. Keep the text verbatim; do not "
+                        "translate, sing, or add words."
+                    ),
+                }],
+            }],
+        }],
+        "response_format": {"type": "audio"},
+        "generation_config": {"speech_config": [{"voice": "Puck"}]},
+    }
+    response = requests.post(
+        "https://generativelanguage.googleapis.com/v1beta/interactions",
+        json=body,
+        timeout=35,
+        headers={"x-goog-api-key": API_KEY, "Content-Type": "application/json"},
+    )
+    response.raise_for_status()
+    result = response.json()
+
+    audio_data = (result.get("output_audio") or {}).get("data")
+    if not audio_data:
+        for step in result.get("steps", []):
+            if step.get("type") != "model_output":
+                continue
+            for item in step.get("content", []):
+                if item.get("type") == "audio" and item.get("data"):
+                    audio_data = item["data"]
+                    break
+            if audio_data:
+                break
+    if not audio_data:
+        raise ValueError("Gemini TTS response did not contain audio.")
+    return base64.b64decode(audio_data, validate=True)
+
+
 @app.route("/api/tts", methods=["POST"])
 def synthesize_tts():
-    """Generate soft, clear Bangla/Hindi/English MP3 narration via gTTS."""
-    if gTTS is None:
-        return jsonify({"error": "Cloud voice (gTTS) is not installed on the server."}), 503
+    """Generate an expressive Gemini rap clip, with standard gTTS as a fallback."""
     payload = request.get_json(silent=True) or {}
     text = str(payload.get("text", "")).strip()
     lang = str(payload.get("lang", "bn")).strip().lower()
@@ -882,23 +988,49 @@ def synthesize_tts():
     cache_key = (lang, text)
     if cache_key in _TTS_CACHE:
         _TTS_CACHE.move_to_end(cache_key)
-        audio_bytes = _TTS_CACHE[cache_key]
+        audio_bytes, mimetype, provider = _TTS_CACHE[cache_key]
     else:
-        try:
-            buf = io.BytesIO()
-            gTTS(text=text, lang=lang, slow=False).write_to_fp(buf)
-            audio_bytes = buf.getvalue()
-        except Exception as e:
-            app.logger.error("TTS generation failed (%s): %s", lang, e)
-            return jsonify({"error": "Could not synthesize cloud voice right now."}), 502
-        _TTS_CACHE[cache_key] = audio_bytes
+        audio_bytes = None
+        mimetype = ""
+        provider = ""
+        if API_KEY:
+            try:
+                audio_bytes = _synthesize_gemini_tts(text, lang)
+                mimetype = "audio/wav"
+                provider = "gemini"
+            except requests.HTTPError as e:
+                app.logger.warning(
+                    "Expressive Gemini TTS failed (HTTP %s); trying standard voice",
+                    getattr(getattr(e, "response", None), "status_code", "unknown"),
+                )
+            except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError) as e:
+                app.logger.warning("Expressive Gemini TTS failed; trying standard voice: %s", e)
+
+        if audio_bytes is None and gTTS is None:
+            status = 502 if API_KEY else 503
+            return jsonify({"error": "Cloud voice is unavailable. Try a device voice or retry later."}), status
+        if audio_bytes is None:
+            try:
+                buf = io.BytesIO()
+                gTTS(text=text, lang=lang, slow=False).write_to_fp(buf)
+                audio_bytes = buf.getvalue()
+                mimetype = "audio/mpeg"
+                provider = "gtts"
+            except Exception as e:
+                app.logger.error("TTS generation failed (%s): %s", lang, e)
+                return jsonify({"error": "Could not synthesize cloud voice right now."}), 502
+
+        _TTS_CACHE[cache_key] = (audio_bytes, mimetype, provider)
         while len(_TTS_CACHE) > _TTS_CACHE_MAX:
             _TTS_CACHE.popitem(last=False)
 
     return Response(
         audio_bytes,
-        mimetype="audio/mpeg",
-        headers={"Cache-Control": "public, max-age=3600"},
+        mimetype=mimetype,
+        headers={
+            "Cache-Control": "public, max-age=3600",
+            "X-Voice-Provider": provider,
+        },
     )
 
 

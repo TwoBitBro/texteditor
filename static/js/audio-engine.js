@@ -284,6 +284,7 @@ window.TextbookAudio = (() => {
       this.cloudAudio = null;
       this.cloudCache = new Map(); // "lang::text" -> blobUrl
       this.cloudPulseTimer = null;
+      this.standardVoiceNotified = false;
 
       this.eq = new Equalizer(opts.visualizerEl);
       this.eq.isPlaying = () => this.isPlaying && !this.isPaused;
@@ -340,7 +341,6 @@ window.TextbookAudio = (() => {
       this.playBtn.addEventListener("click", () => this.toggle());
       this.stopBtn.addEventListener("click", () => this.stop());
       this.voiceToggle.addEventListener("click", () => {
-        if (!this.speechSupported) { this.onToast("Voice narration isn't supported here"); return; }
         this.voiceOn = !this.voiceOn;
         this.voiceToggle.classList.toggle("active", this.voiceOn);
         this.voiceToggle.setAttribute("aria-pressed", String(this.voiceOn));
@@ -396,16 +396,16 @@ window.TextbookAudio = (() => {
 
       const autoOpt = document.createElement("option");
       autoOpt.value = "";
-      autoOpt.textContent = "Auto (Softest natural voice)";
+      autoOpt.textContent = "Auto (Expressive AI voice)";
       this.voiceSelect.appendChild(autoOpt);
 
-      // Guaranteed server-powered soft cloud voices (works even when Chrome has NO Bangla voice installed!)
+      // Expressive server voices work even when a device has no matching language voice installed.
       const cloudGroup = document.createElement("optgroup");
-      cloudGroup.label = "Cloud Voices (Recommended)";
+      cloudGroup.label = "Expressive AI Voices";
       [
-        { value: "__tts__:bn", label: "বাংলা — Bangla Soft Voice ★" },
-        { value: "__tts__:hi", label: "हिन्दी — Hindi Soft Voice ★" },
-        { value: "__tts__:en", label: "English — Soft Cloud Voice ★" },
+        { value: "__tts__:bn", label: "বাংলা — Expressive Rap ★" },
+        { value: "__tts__:hi", label: "हिन्दी — Expressive Rap ★" },
+        { value: "__tts__:en", label: "English — Expressive Rap ★" },
       ].forEach(({ value, label }) => {
         const opt = document.createElement("option");
         opt.value = value;
@@ -466,6 +466,10 @@ window.TextbookAudio = (() => {
         body: JSON.stringify({ text, lang: ttsLang }),
       });
       if (!res.ok) throw new Error("TTS unavailable");
+      if (res.headers.get("X-Voice-Provider") === "gtts" && !this.standardVoiceNotified) {
+        this.standardVoiceNotified = true;
+        this.onToast("Expressive voice unavailable; using standard cloud voice.");
+      }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       this.cloudCache.set(key, url);
@@ -476,12 +480,14 @@ window.TextbookAudio = (() => {
       if (this.selectedVoiceName.startsWith("__tts__:")) {
         return this.selectedVoiceName.split(":")[1];
       }
-      // In Auto mode: always use real Cloud Bangla when reading Bengali if browser lacks a bn voice!
-      if (!this.selectedVoiceName && lang === "Bengali") {
-        const hasNativeBn = this.speechSupported && window.speechSynthesis.getVoices().some((v) => /^bn/i.test(v.lang || ""));
-        if (!hasNativeBn) return "bn";
-      }
-      return null;
+      if (this.selectedVoiceName) return null;
+      return {
+        Bengali: "bn",
+        Hindi: "hi",
+        English: "en",
+        Hinglish: "hi",
+        Benglish: "bn",
+      }[lang] || null;
     }
 
     pickVoice(lang) {

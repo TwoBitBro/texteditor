@@ -683,6 +683,7 @@
 
               <!-- RIGHT PAGE: Write / Paste Text + Controls -->
               <article class="book-page page-right parchment-page" aria-label="Enter textbook text">
+                <span class="page-sticker sticker-idea" aria-hidden="true">💡</span>
                 <header class="page-header">
                   <span class="chapter-mark">PASSAGE &amp; SETTINGS</span>
                   <span class="page-folio">02</span>
@@ -759,6 +760,11 @@
                       <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z"></path>
                     </svg>
                     <span id="goLabel">Transform Book</span>
+                  </button>
+
+                  <button id="toneOpenBtn" class="tone-open-btn" type="button">
+                    <span>🌍 Language &amp; Tone Studio</span>
+                    <small>English · বাংলা · हिन्दी</small>
                   </button>
 
                   <p id="error" class="page-alert" role="alert" hidden></p>
@@ -880,6 +886,7 @@
               <!-- LEFT PAGE: Illuminated Lyric Folio -->
               <article class="book-page page-left rap-folio-page" id="rapCard" aria-label="AI generated rap lyrics">
                 <div class="rap-pulse-aura" aria-hidden="true"></div>
+                <span class="page-sticker sticker-mic" aria-hidden="true">🎤</span>
                 <header class="page-header page-header-dark">
                   <span class="chapter-mark">
                     <span class="beat-dot" id="beatDot" aria-hidden="true"></span>
@@ -910,6 +917,7 @@
 
               <!-- RIGHT PAGE: Beat Deck & Reactive Equalizer -->
               <article class="book-page page-right rap-studio-page" aria-label="Built-in beat and karaoke controls">
+                <span class="page-sticker sticker-headphones" aria-hidden="true">🎧</span>
                 <header class="page-header page-header-dark">
                   <span class="chapter-mark">CHAPTER III · SOUND STUDIO</span>
                   <span class="page-folio">06</span>
@@ -976,9 +984,9 @@
                     </label>
 
                     <label class="studio-control-box" for="voiceSelect">
-                      <span class="sc-ctrl-label">Voice (★ Natural)</span>
+                      <span class="sc-ctrl-label">Voice Performance</span>
                       <select id="voiceSelect" class="voice-select" aria-label="Choose narration voice">
-                        <option value="">Auto (Softest natural voice)</option>
+                        <option value="">Auto (Expressive AI voice)</option>
                       </select>
                     </label>
                   </div>
@@ -1382,6 +1390,49 @@
 
   <!-- Toast notification -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <dialog id="toneDialog" class="tone-dialog" aria-labelledby="toneDialogTitle">
+    <div class="tone-dialog-head">
+      <div>
+        <p class="tone-dialog-kicker">LANGUAGE LEARNING</p>
+        <h2 id="toneDialogTitle">Language &amp; Tone Studio</h2>
+      </div>
+      <button id="toneCloseBtn" class="tone-close-btn" type="button" aria-label="Close language and tone studio">×</button>
+    </div>
+    <div class="tone-studio-body">
+      <p class="tone-help">Rewrite between English, Bengali, and Hindi in either direction. Choose basic, polite, or professional wording.</p>
+      <label for="toneInput">Text to rewrite
+        <textarea id="toneInput" rows="4" maxlength="6000" placeholder="Type a sentence or paste text here…"></textarea>
+      </label>
+      <div class="tone-options">
+        <label for="toneLanguage">Output language
+          <select id="toneLanguage">
+            <option value="English">English</option>
+            <option value="Bengali">বাংলা</option>
+            <option value="Hindi">हिन्दी</option>
+          </select>
+        </label>
+        <label for="toneStyle">Writing style
+          <select id="toneStyle">
+            <option value="basic">Basic / easy to understand</option>
+            <option value="polite" selected>Polite / respectful</option>
+            <option value="professional">Professional / formal</option>
+          </select>
+        </label>
+      </div>
+      <div class="tone-actions">
+        <button id="toneUsePassageBtn" class="btn-outline btn-sm" type="button">Use book passage</button>
+        <button id="toneRewriteBtn" class="btn-gold btn-sm tone-rewrite-btn" type="button">Rewrite text</button>
+      </div>
+      <label for="toneOutput">Rewritten text
+        <textarea id="toneOutput" rows="4" readonly placeholder="Your rewritten text will appear here…"></textarea>
+      </label>
+      <div class="tone-result-row">
+        <p id="toneStatus" role="status" aria-live="polite">Ready when you are.</p>
+        <button id="toneCopyBtn" class="btn-outline btn-sm" type="button" disabled>Copy result</button>
+      </div>
+    </div>
+  </dialog>
 
   <!-- Three.js (vendored locally for zero-404 offline reliability; automatic CSS fallback if WebGL unavailable) -->
   <script src="{{ url_for('static', filename='vendor/three.min.js') }}" defer></script>

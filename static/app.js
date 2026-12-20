@@ -790,6 +790,103 @@
     errBox.hidden = !msg;
   }
 
+  const toneInput = $("toneInput");
+  const toneOutput = $("toneOutput");
+  const toneRewriteBtn = $("toneRewriteBtn");
+  const toneStatus = $("toneStatus");
+  const toneCopyBtn = $("toneCopyBtn");
+  const toneDialog = $("toneDialog");
+
+  $("toneOpenBtn").addEventListener("click", () => {
+    if (typeof toneDialog.showModal === "function") toneDialog.showModal();
+    else toneDialog.setAttribute("open", "");
+    toneInput.focus();
+  });
+
+  $("toneCloseBtn").addEventListener("click", () => {
+    if (typeof toneDialog.close === "function") toneDialog.close();
+    else toneDialog.removeAttribute("open");
+  });
+
+  toneDialog.addEventListener("click", (event) => {
+    if (event.target !== toneDialog) return;
+    if (typeof toneDialog.close === "function") toneDialog.close();
+    else toneDialog.removeAttribute("open");
+  });
+
+  $("toneUsePassageBtn").addEventListener("click", () => {
+    toneInput.value = paragraph.value.trim();
+    toneStatus.textContent = toneInput.value ? "Passage copied in. Choose a language and style." : "Add a passage to the book first.";
+    toneStatus.classList.remove("is-error");
+    toneInput.focus();
+  });
+
+  toneRewriteBtn.addEventListener("click", async () => {
+    const text = toneInput.value.trim();
+    if (!text) {
+      toneStatus.textContent = "Enter text to rewrite.";
+      toneStatus.classList.add("is-error");
+      toneInput.focus();
+      return;
+    }
+
+    toneRewriteBtn.disabled = true;
+    toneRewriteBtn.setAttribute("aria-busy", "true");
+    toneRewriteBtn.textContent = "Rewriting…";
+    toneOutput.value = "";
+    toneCopyBtn.disabled = true;
+    toneStatus.textContent = "Rewriting while preserving your meaning…";
+    toneStatus.classList.remove("is-error");
+
+    try {
+      const response = await fetch("/api/rewrite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text,
+          language: $("toneLanguage").value,
+          style: $("toneStyle").value,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Could not rewrite this text. Please try again.");
+      if (!data.text) throw new Error("The rewrite service returned no text. Please try again.");
+
+      toneOutput.value = data.text;
+      toneCopyBtn.disabled = false;
+      toneStatus.textContent = `Done — rewritten in ${$("toneLanguage").selectedOptions[0].textContent}.`;
+    } catch (error) {
+      toneStatus.textContent = error.message || "Could not rewrite this text. Please try again.";
+      toneStatus.classList.add("is-error");
+    } finally {
+      toneRewriteBtn.disabled = false;
+      toneRewriteBtn.removeAttribute("aria-busy");
+      toneRewriteBtn.textContent = "Rewrite text";
+    }
+  });
+
+  toneCopyBtn.addEventListener("click", async () => {
+    if (!toneOutput.value) return;
+    try {
+      await navigator.clipboard.writeText(toneOutput.value);
+    } catch (_) {
+      const copyField = document.createElement("textarea");
+      copyField.value = toneOutput.value;
+      copyField.style.position = "fixed";
+      copyField.style.opacity = "0";
+      document.body.appendChild(copyField);
+      copyField.select();
+      const copied = document.execCommand("copy");
+      copyField.remove();
+      if (!copied) {
+        toneStatus.textContent = "Could not copy the result. Select and copy it manually.";
+        toneStatus.classList.add("is-error");
+        return;
+      }
+    }
+    showToast("Rewritten text copied");
+  });
+
   function loadSample(key) {
     const s = SAMPLES[key];
     if (!s) return;
