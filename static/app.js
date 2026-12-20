@@ -2056,7 +2056,7 @@
     // Play the 3D book-return & pickup arc concurrently so it masks loading!
     isGenerating = true;
     $("deskFlowStatus").textContent = `Putting down ${prevLabel} → Picking up ${BOOK_THEMES[bookId].label}…`;
-    processingScene.start(lang);
+    processingScene.start(lang, { showPageRiffle: false });
     if (animateThree && threeLib && threeLib.ready) {
       threeLib.switchToBook(bookId, null, 1350);
     }

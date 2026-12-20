@@ -111,24 +111,26 @@ window.TextbookComponents = (() => {
 
     open() {
       this.state = "open";
-      this.el.classList.remove("is-closed", "is-processing");
+      this.el.classList.remove("is-closed", "is-processing", "is-riffling");
       this.el.classList.add("is-open");
       this.syncUI();
     }
 
     close() {
       this.state = "closed";
-      this.el.classList.remove("is-open", "is-processing");
+      this.el.classList.remove("is-open", "is-processing", "is-riffling");
       this.el.classList.add("is-closed");
       this.syncUI();
     }
 
-    setProcessing(on) {
+    setProcessing(on, { showPageRiffle = true } = {}) {
       if (on) {
         this.state = "processing";
         this.el.classList.remove("is-open", "is-closed");
         this.el.classList.add("is-processing");
+        this.el.classList.toggle("is-riffling", showPageRiffle);
       } else {
+        this.el.classList.remove("is-riffling");
         this.open();
       }
       this.syncUI();
@@ -579,19 +581,21 @@ window.TextbookComponents = (() => {
       ];
     }
 
-    start(language) {
+    start(language, { showPageRiffle = true } = {}) {
       clearInterval(this.timer);
-      this.book.setProcessing(true);
+      this.book.setProcessing(true, { showPageRiffle });
       this.hudEl.hidden = false;
       if (this.burst) this.burst.start();
 
       if (this.coverTag) this.coverTag.textContent = "PROCESSING EDITION";
       if (this.coverTitle) this.coverTitle.textContent = `Crafting\n${language}`;
-      if (this.coverSub) this.coverSub.textContent = "Pages are riffing while AI prepares your book";
+      if (this.coverSub) this.coverSub.textContent = "AI is preparing your book";
 
       let i = 0;
       this.stageEl.textContent = this.stages[0];
-      this.subEl.textContent = `Turning open pages while AI prepares your ${language} edition…`;
+      this.subEl.textContent = showPageRiffle
+        ? `Turning open pages while AI prepares your ${language} edition…`
+        : `Keeping your current pages open while AI prepares your ${language} edition…`;
 
       // Cycle honest status descriptions ONLY while API request is actively pending
       this.timer = setInterval(() => {

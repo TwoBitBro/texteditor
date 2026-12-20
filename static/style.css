@@ -1543,7 +1543,7 @@ main {
   transform-style: preserve-3d;
   transition: opacity 0.3s ease, visibility 0.3s ease;
 }
-.hardcover-book.is-processing .open-riffle-overlay {
+.hardcover-book.is-riffling .open-riffle-overlay {
   opacity: 1;
   visibility: visible;
 }
@@ -1598,11 +1598,11 @@ main {
 }
 
 /* Smooth full-spread 0° -> -180° GPU sweep across the spine (never disappears halfway!) */
-.hardcover-book.is-processing .or-l1 { animation: openRiffle 2.4s 0.00s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
-.hardcover-book.is-processing .or-l2 { animation: openRiffle 2.4s 0.80s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
-.hardcover-book.is-processing .or-l3 { animation: openRiffle 2.4s 1.60s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
-.hardcover-book.is-processing .or-l4,
-.hardcover-book.is-processing .or-l5 { display: none; }
+.hardcover-book.is-riffling .or-l1 { animation: openRiffle 2.4s 0.00s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+.hardcover-book.is-riffling .or-l2 { animation: openRiffle 2.4s 0.80s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+.hardcover-book.is-riffling .or-l3 { animation: openRiffle 2.4s 1.60s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+.hardcover-book.is-riffling .or-l4,
+.hardcover-book.is-riffling .or-l5 { display: none; }
 
 @keyframes openRiffle {
   0%   { opacity: 0; transform: translateZ(1px) rotateY(0deg); }
