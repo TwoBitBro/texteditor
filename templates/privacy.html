@@ -8,14 +8,15 @@
     (function () {
       try {
         var saved = localStorage.getItem("th-theme");
-        var theme = saved === "light" || saved === "dark" ? saved : "dark";
+        var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        var theme = saved === "light" || saved === "dark" ? saved : (prefersDark ? "dark" : "light");
         document.documentElement.setAttribute("data-theme", theme);
       } catch (_) {}
     })();
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Hind+Siliguri:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
@@ -57,7 +58,7 @@
       <div class="privacy-head">
         <span class="section-kicker">Transparency &amp; Student Safety</span>
         <h1>Privacy Policy</h1>
-        <p class="privacy-updated mono">Last updated: December 19, 2026</p>
+        <p class="privacy-updated mono">Last updated: December 20, 2026</p>
         <p class="privacy-intro">
           Textbook Helper AI is designed for learning with minimal data handling. This policy explains plainly what happens to the text, files, and audio you use on this site.
         </p>
@@ -87,7 +88,9 @@
       <section class="privacy-section">
         <h2>2. How Third-Party Services Are Used</h2>
         <ul>
-          <li><strong>Google Gemini API:</strong> When a <code>GEMINI_API_KEY</code> is configured on the server, your submitted text (for summaries, full translations including Benglish, raps, dynamic quizzes via <code>/api/generate</code> and <code>/api/quiz</code>, and AI-generated exam-style practice questions via <code>/api/pyq</code>) and uploaded PDFs or images (for OCR extraction via <code>/api/extract</code>) are sent server-side to Google's Gemini API for processing. Your use is also subject to Google's AI terms and privacy policy.</li>
+          <li><strong>Google Gemini API:</strong> When a <code>GEMINI_API_KEY</code> is configured on the server, your submitted text (for summaries, full translations including Benglish, raps, dynamic quizzes via <code>/api/generate</code> and <code>/api/quiz</code>, source-grounded Q&amp;A via <code>/api/ask</code>, and AI-generated exam-style practice questions via <code>/api/pyq</code>) and uploaded PDFs or images (for OCR extraction via <code>/api/extract</code>) are sent server-side to Google's Gemini API for processing. Your use is also subject to Google's AI terms and privacy policy.</li>
+          <li><strong>Wikipedia / Wikimedia Commons REST API:</strong> Short chapter topic and subtopic labels (never your full document or personal details) are sent server-side via <code>/api/images</code> to fetch attributable CC/Public Domain educational diagrams and illustrations embedded inside your book pages.</li>
+          <li><strong>Three.js CDN:</strong> The 3D 9-book physical library engine loads from <code>cdn.jsdelivr.net</code> (with automatic CSS fallback if unavailable).</li>
           <li><strong>YouTube Data API v3 (Optional):</strong> Only if the server operator sets an optional <code>YOUTUBE_API_KEY</code>, educational topic keywords (never your full document or personal details) are sent via <code>/api/videos</code> to retrieve verified video recommendations. Otherwise, direct search links are generated for official platforms (Khan Academy, DIKSHA, SWAYAM, IIT-PAL, YouTube).</li>
           <li><strong>Google Text-to-Speech (<code>gTTS</code>):</strong> When you play the AI Rap using a Cloud Voice (Bangla, Hindi, or English), the short verse line is sent server-side via <code>/api/tts</code> to generate MP3 audio. The server keeps a small temporary in-memory cache of up to 32 recent audio clips to make replay faster; this cache is cleared whenever the server restarts.</li>
           <li><strong>Automatic Language Detection:</strong> Runs locally in Python (zero external API call) using Unicode script analysis and Roman-script indicators.</li>
@@ -103,7 +106,7 @@
 
       <section class="privacy-section">
         <h2>4. Browser Storage &amp; Cookies</h2>
-        <p>This app uses only one <code>localStorage</code> entry — <code>th-theme</code> — to remember whether you prefer <strong>Evening Library</strong> (dark) or <strong>Daylight Reading Room</strong> (light) mode. Generated book editions and quiz progress stay only in your browser tab's memory and clear when you refresh or close the tab.</p>
+        <p>This app stores only lightweight preferences and study progress locally in your browser's <code>localStorage</code>: <code>th-theme</code> (light/dark mode), <code>th-history</code> (up to 6 recent chapter snippets so you can reopen them quickly), <code>th-vocab-store</code> (latest 8 translated vocabulary word banks), and <code>th-study-stats</code> (chapters explored, best quiz score, languages tried, and gentle study streak). None of these are sent to any analytics or tracking server, and clearing browser storage removes them instantly.</p>
       </section>
 
       <section class="privacy-section">
